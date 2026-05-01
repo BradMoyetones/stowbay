@@ -47,12 +47,12 @@ export function CreateFolderDialog({ open, onOpenChange }: CreateFolderDialogPro
             <DialogContent className="sm:max-w-[400px]">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <FolderPlus className="h-5 w-5 text-primary" />
+                        <FolderPlus />
                         Create New Folder
                     </DialogTitle>
                 </DialogHeader>
 
-                <div className="py-4">
+                <div className="py-2">
                     <Input
                         placeholder="Folder name"
                         value={name}

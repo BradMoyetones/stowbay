@@ -34,6 +34,7 @@ export interface DirectoryTreeNode {
     name: string;
     path: string;
     children: DirectoryTreeNode[];
+    files: FTPFile[]; // Files in this directory
     isExpanded: boolean;
     isLoading: boolean;
 }

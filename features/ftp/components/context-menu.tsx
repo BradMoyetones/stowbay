@@ -193,8 +193,10 @@ export function ContextMenu({ x, y, file, onClose }: ContextMenuProps) {
                             "w-full flex items-center gap-3 px-3 py-2 text-sm transition-colors",
                             "hover:bg-accent hover:text-accent-foreground",
                             "focus:outline-none focus:bg-accent",
-                            item.disabled && "opacity-50 cursor-not-allowed hover:bg-transparent",
-                            item.danger && "text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            {
+                                "opacity-50 cursor-not-allowed hover:bg-transparent": item.disabled,
+                                "text-destructive hover:bg-destructive/10 hover:text-destructive": item.danger
+                            }
                         )}
                     >
                         {item.icon}

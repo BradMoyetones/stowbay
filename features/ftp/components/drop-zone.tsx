@@ -59,7 +59,7 @@ export function DropZone({ children }: DropZoneProps) {
 
     return (
         <div
-            className="relative flex-1 flex flex-col"
+            className="relative flex-1 min-h-0"
             onDragEnter={handleDragEnter}
             onDragLeave={handleDragLeave}
             onDragOver={handleDragOver}

@@ -222,15 +222,20 @@ export const useFTPStore = create<FTPStore>((set, get) => ({
         set({ isTreeLoading: true });
 
         try {
-            const rootDirs = await ftpService.getDirectories("/");
+            const rootContents = await ftpService.listDirectory("/");
+            const rootDirs = rootContents.filter((f) => f.type === 2);
+            const rootFiles = rootContents.filter(f => f.type === 1);
+
             const tree: DirectoryTreeNode[] = rootDirs.map((dir) => ({
                 name: dir.name,
                 path: joinPath("/", dir.name),
                 children: [],
+                files: [],
                 isExpanded: false,
                 isLoading: false,
             }));
 
+            // Store root files in a special way - we'll handle them in the tree component
             set({ directoryTree: tree, isTreeLoading: false });
         } catch (error) {
             set({ isTreeLoading: false });
@@ -248,16 +253,20 @@ export const useFTPStore = create<FTPStore>((set, get) => ({
                             return { ...node, isExpanded: false };
                         } else {
                             // Load children if not already loaded
-                            if (node.children.length === 0) {
-                                const childDirs = await ftpService.getDirectories(path);
+                            if (node.children.length === 0 && node.files.length === 0) {
+                                const contents = await ftpService.listDirectory(path);
+                                const childDirs = contents.filter(f => f.type === 2);
+                                const childFiles = contents.filter(f => f.type === 1);
+
                                 const children: DirectoryTreeNode[] = childDirs.map((dir) => ({
                                     name: dir.name,
                                     path: joinPath(path, dir.name),
                                     children: [],
+                                    files: [],
                                     isExpanded: false,
                                     isLoading: false,
                                 }));
-                                return { ...node, isExpanded: true, children };
+                                return { ...node, isExpanded: true, children, files: childFiles };
                             }
                             return { ...node, isExpanded: true };
                         }

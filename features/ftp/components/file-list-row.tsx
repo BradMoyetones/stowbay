@@ -46,9 +46,11 @@ export function FileListRow({ file, onContextMenu }: FileListRowProps) {
             tabIndex={0}
             className={cn(
                 "group flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors duration-100",
-                "border-b border-border/50 hover:bg-file-hover",
+                "border-b border-border/50 hover:bg-primary/30",
                 "focus:outline-none focus:ring-1 focus:ring-primary/50 focus:ring-inset",
-                isSelected && "bg-file-selected hover:bg-file-selected"
+                {
+                    "bg-primary text-primary-foreground hover:bg-primary/85": isSelected
+                }
             )}
             onClick={handleClick}
             onDoubleClick={handleDoubleClick}
@@ -66,7 +68,9 @@ export function FileListRow({ file, onContextMenu }: FileListRowProps) {
             <div className="flex-1 min-w-0">
                 <span className={cn(
                     "text-sm truncate block",
-                    isDirectory ? "text-foreground font-medium" : "text-foreground/90"
+                    {
+                        "font-medium": isDirectory,
+                    }
                 )}>
                     {file.name}
                 </span>
@@ -87,9 +91,12 @@ export function FileListRow({ file, onContextMenu }: FileListRowProps) {
             </div>
 
             {/* Permissions */}
-            <div className="w-24 shrink-0 text-right hidden lg:block">
+            <div className="w-32 shrink-0 text-right hidden lg:block">
                 <span className="text-xs font-mono text-muted-foreground">
                     {permissionsToString(file.permissions)}
+                </span>
+                <span className="text-xs font-mono text-muted-foreground pl-2">
+                    ({file.permissions.user}{file.permissions.group}{file.permissions.world})
                 </span>
             </div>
         </div>

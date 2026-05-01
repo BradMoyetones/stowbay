@@ -1,53 +1,108 @@
 "use client";
 
 import {
-    Folder,
-    File,
-    FileImage,
-    FileCode,
-    FileText,
-    FileJson,
-    FileArchive,
-    Globe,
-    Type,
-    ScrollText,
-} from "lucide-react";
+    FileIcon as SymbolFileIcon,
+    FolderIcon as SymbolFolderIcon,
+    DefaultFolderOpenedIcon
+} from "@react-symbols/icons/utils";
+
 import type { FTPFile } from "../types";
-import { getFileIcon } from "../utils/helpers";
-import { cn } from "@/lib/utils";
 
 interface FileIconProps {
     file: FTPFile;
-    size?: "sm" | "md" | "lg";
+    size?: "sm" | "md" | "lg" | "xl";
+    isOpen?: boolean;
     className?: string;
 }
 
 const sizeMap = {
-    sm: "h-4 w-4",
-    md: "h-5 w-5",
-    lg: "h-8 w-8",
+    sm: 16,
+    md: 20,
+    lg: 32,
+    xl: 48,
 };
 
-export function FileIcon({ file, size = "md", className }: FileIconProps) {
-    const iconType = getFileIcon(file);
-    const sizeClass = sizeMap[size];
+export function FileIcon({ file, size = "md", isOpen = false, className }: FileIconProps) {
+    const pixelSize = sizeMap[size];
+    const isDirectory = file.type === 2;
 
-    const baseClass = cn(sizeClass, className);
+    if (isDirectory) {
+        if (isOpen) {
+            return (
+                <DefaultFolderOpenedIcon
+                    width={pixelSize}
+                    height={pixelSize}
+                    className={className}
+                />
+            );
+        }
+        return (
+            <SymbolFolderIcon
+                folderName={file.name}
+                width={pixelSize}
+                height={pixelSize}
+                className={className}
+            />
+        );
+    }
 
-    const iconComponents: Record<string, React.ReactNode> = {
-        folder: <Folder className={cn(baseClass, "text-folder-icon fill-folder-icon/20")} />,
-        file: <File className={cn(baseClass, "text-file-icon")} />,
-        image: <FileImage className={cn(baseClass, "text-emerald-400")} />,
-        code: <FileCode className={cn(baseClass, "text-blue-400")} />,
-        text: <FileText className={cn(baseClass, "text-muted-foreground")} />,
-        config: <FileJson className={cn(baseClass, "text-amber-400")} />,
-        web: <Globe className={cn(baseClass, "text-orange-400")} />,
-        font: <Type className={cn(baseClass, "text-pink-400")} />,
-        archive: <FileArchive className={cn(baseClass, "text-purple-400")} />,
-        log: <ScrollText className={cn(baseClass, "text-gray-400")} />,
-        pdf: <FileText className={cn(baseClass, "text-red-400")} />,
-        document: <FileText className={cn(baseClass, "text-blue-300")} />,
-    };
+    return (
+        <SymbolFileIcon
+            fileName={file.name}
+            width={pixelSize}
+            height={pixelSize}
+            className={className}
+        />
+    );
+}
 
-    return iconComponents[iconType] || iconComponents.file;
+// Standalone folder icon for the tree (without file object)
+interface FolderIconProps {
+    name: string;
+    isOpen?: boolean;
+    size?: "sm" | "md" | "lg" | "xl";
+    className?: string;
+}
+
+export function FolderIconComponent({ name, isOpen = false, size = "md", className }: FolderIconProps) {
+    const pixelSize = sizeMap[size];
+
+    if (isOpen) {
+        return (
+            <DefaultFolderOpenedIcon
+                width={pixelSize}
+                height={pixelSize}
+                className={className}
+            />
+        );
+    }
+
+    return (
+        <SymbolFolderIcon
+            folderName={name}
+            width={pixelSize}
+            height={pixelSize}
+            className={className}
+        />
+    );
+}
+
+// Standalone file icon for the tree (without file object)
+interface StandaloneFileIconProps {
+    name: string;
+    size?: "sm" | "md" | "lg" | "xl";
+    className?: string;
+}
+
+export function StandaloneFileIcon({ name, size = "md", className }: StandaloneFileIconProps) {
+    const pixelSize = sizeMap[size];
+
+    return (
+        <SymbolFileIcon
+            fileName={name}
+            width={pixelSize}
+            height={pixelSize}
+            className={className}
+        />
+    );
 }

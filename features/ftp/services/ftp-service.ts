@@ -26,13 +26,14 @@ export const ftpService = {
      * List all files in a directory
      */
     async listDirectory(path: string): Promise<FTPFile[]> {
-        console.log(`[FTP] Listing directory: ${path}`);
-        await delay(randomDelay());
-
         const normalizedPath = path === "" ? "/" : path;
-        const files = mockFileSystem[normalizedPath] || [];
+        console.log(`[FTP] Listing directory: ${normalizedPath}`);
 
-        console.log(`[FTP] Found ${files.length} items in ${path}`);
+        const response = await fetch(`/api/ftp/list?path=${normalizedPath}`);
+        const data = await response.json();
+
+        const files = data.files || [];
+        console.log(`[FTP] Found ${files.length} items in ${normalizedPath}`);
         return files;
     },
 
@@ -40,10 +41,11 @@ export const ftpService = {
      * Get directories for building the tree view
      */
     async getDirectories(path: string): Promise<FTPFile[]> {
-        console.log(`[FTP] Getting directories from: ${path}`);
-        await delay(randomDelay() / 2);
+        // Ahora haremos fetch real a /api/ftp/list?path=/
+        const response = await fetch(`/api/ftp/list?path=${path}`);
+        const data = await response.json();
 
-        const directories = getDirectoriesFromPath(path);
+        const directories = data.files;
         console.log(`[FTP] Found ${directories.length} directories in ${path}`);
         return directories;
     },

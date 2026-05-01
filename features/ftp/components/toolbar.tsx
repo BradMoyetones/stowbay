@@ -139,7 +139,7 @@ export function Toolbar({ onCreateFolder }: ToolbarProps) {
                         onClick={() => setViewMode("list")}
                         className={cn(
                             "rounded-r-none",
-                            viewMode === "list" && "bg-accent"
+                            viewMode === "list" && "bg-primary/10"
                         )}
                         title="List view"
                     >
@@ -152,15 +152,15 @@ export function Toolbar({ onCreateFolder }: ToolbarProps) {
                         onClick={() => setViewMode("grid")}
                         className={cn(
                             "rounded-l-none",
-                            viewMode === "grid" && "bg-accent"
+                            viewMode === "grid" && "bg-primary/10"
                         )}
                         title="Grid view"
                     >
                         <Grid />
                         <span className="sr-only">Grid view</span>
                     </Button>
-                    <ModeToggle />
                 </div>
+                <ModeToggle />
             </div>
         </div>
     );

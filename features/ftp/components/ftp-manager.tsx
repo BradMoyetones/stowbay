@@ -8,6 +8,7 @@ import { FileList } from "./file-list";
 import { StatusBar } from "./status-bar";
 import { DropZone } from "./drop-zone";
 import { CreateFolderDialog } from "./create-folder-dialog";
+import { ResizablePanel } from "./resizable-panel";
 
 export function FTPManager() {
     const { navigateTo, loadDirectoryTree } = useFTPStore();
@@ -21,8 +22,15 @@ export function FTPManager() {
 
     return (
         <div className="flex h-screen bg-background overflow-hidden">
-            {/* Sidebar */}
-            <Sidebar className="hidden md:flex" />
+            {/* Resizable Sidebar */}
+            <ResizablePanel
+                defaultWidth={260}
+                minWidth={200}
+                maxWidth={450}
+                className="hidden md:block"
+            >
+                <Sidebar className="w-full h-full" />
+            </ResizablePanel>
 
             {/* Main content */}
             <main className="flex-1 flex flex-col min-w-0">
