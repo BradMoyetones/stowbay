@@ -4,6 +4,7 @@ import { create } from "zustand";
 import type { FTPFile, SortField, SortDirection, ViewMode, DirectoryTreeNode } from "../types";
 import { ftpService } from "../services/ftp-service";
 import { joinPath, sortFiles } from "../utils/helpers";
+import { sileo } from "sileo";
 
 interface FTPStore {
     // State
@@ -40,6 +41,7 @@ interface FTPStore {
     deleteSelected: () => Promise<void>;
     renameFile: (file: FTPFile, newName: string) => Promise<void>;
     createDirectory: (name: string) => Promise<void>;
+    createFile: (name: string) => Promise<void>;
     downloadFile: (file: FTPFile) => Promise<void>;
 
     // Tree actions
@@ -167,7 +169,11 @@ export const useFTPStore = create<FTPStore>((set, get) => ({
         const { currentPath, refresh } = get();
 
         try {
-            await ftpService.uploadFiles(files, currentPath);
+            await sileo.promise(ftpService.uploadFiles(files, currentPath), {
+                loading: { title: "Uploading files..." },
+                success: { title: `${files.length} files uploaded successfully` },
+                error: { title: "Upload failed", description: "Try again" },
+            });
             await refresh();
         } catch (error) {
             set({ error: error instanceof Error ? error.message : "Upload failed" });
@@ -180,36 +186,80 @@ export const useFTPStore = create<FTPStore>((set, get) => ({
 
         if (filesToDelete.length === 0) return;
 
-        try {
-            await ftpService.deleteFiles(filesToDelete, currentPath);
-            clearSelection();
-            await refresh();
-        } catch (error) {
-            set({ error: error instanceof Error ? error.message : "Delete failed" });
-        }
+        sileo.action({
+            title: "Delete files",
+            description: "Are you sure you want to delete these files?",
+            button: {
+                title: "Delete",
+                onClick: async () => {
+                    await sileo.promise(ftpService.deleteFiles(filesToDelete, currentPath), {
+                        loading: { title: "Deleting files..." },
+                        success: () => {
+                            clearSelection();
+                            refresh();
+                            return { title: `${filesToDelete.length} files deleted successfully` }
+                        },
+                        error: (error: any) => {
+                            set({ error: error instanceof Error ? error.message : "Delete failed" });
+                            return { title: "Delete failed", description: error?.message || "Try again" }
+                        },
+                    });
+                }
+            },
+        });
     },
 
     renameFile: async (file: FTPFile, newName: string) => {
         const { currentPath, refresh } = get();
 
-        try {
-            await ftpService.rename(file, newName, currentPath);
-            await refresh();
-        } catch (error) {
-            set({ error: error instanceof Error ? error.message : "Rename failed" });
-        }
+        await sileo.promise(ftpService.rename(file, newName, currentPath), {
+            loading: { title: "Renaming file..." },
+            success: () => {
+                refresh();
+                return { title: "File renamed successfully" }
+            },
+            error: (error: any) => {
+                set({ error: error instanceof Error ? error.message : "Rename failed" });
+                return { title: "Rename failed", description: error?.message || "Try again" }
+            },
+        });
+
     },
 
     createDirectory: async (name: string) => {
         const { currentPath, refresh, loadDirectoryTree } = get();
 
-        try {
-            await ftpService.createDirectory(name, currentPath);
-            await refresh();
-            await loadDirectoryTree();
-        } catch (error) {
-            set({ error: error instanceof Error ? error.message : "Create directory failed" });
-        }
+        await sileo.promise(ftpService.createDirectory(name, currentPath), {
+            loading: { title: "Creating directory..." },
+            success: () => {
+                return { title: "Directory created successfully" }
+            },
+            error: (error: any) => {
+                set({ error: error instanceof Error ? error.message : "Create directory failed" });
+                return { title: "Create directory failed", description: error?.message || "Try again" }
+            },
+        });
+
+        await refresh();
+        await loadDirectoryTree();
+    },
+
+    createFile: async (name: string) => {
+        const { currentPath, refresh, loadDirectoryTree } = get();
+
+        await sileo.promise(ftpService.createFile(name, currentPath), {
+            loading: { title: "Creating file..." },
+            success: () => {
+                return { title: "File created successfully" }
+            },
+            error: (error: any) => {
+                set({ error: error instanceof Error ? error.message : "Create file failed" });
+                return { title: "Create file failed", description: error?.message || "Try again" }
+            },
+        });
+
+        await refresh();
+        await loadDirectoryTree();
     },
 
     downloadFile: async (file: FTPFile) => {

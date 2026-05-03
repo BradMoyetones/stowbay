@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import '@/styles/globals.css';
 import { lexend, geistSans, geistMono } from '@/lib/fonts';
 import { ThemeProvider } from '@/components/theme-provider';
+import { Toaster } from "sileo";
 
 export const metadata: Metadata = {
     title: 'FTP File Manager',

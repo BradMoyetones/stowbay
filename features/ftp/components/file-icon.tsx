@@ -1,10 +1,11 @@
 "use client";
-
 import {
     FileIcon as SymbolFileIcon,
     FolderIcon as SymbolFolderIcon,
     DefaultFolderOpenedIcon
 } from "@react-symbols/icons/utils";
+import { Zip, PHP, Http } from "@react-symbols/icons/files";
+import { FolderImages } from "@react-symbols/icons/folders";
 
 import type { FTPFile } from "../types";
 
@@ -42,6 +43,10 @@ export function FileIcon({ file, size = "md", isOpen = false, className }: FileI
                 width={pixelSize}
                 height={pixelSize}
                 className={className}
+                editFolderNameData={{
+                    img: FolderImages,
+                    public_html: Http
+                }}
             />
         );
     }
@@ -52,6 +57,10 @@ export function FileIcon({ file, size = "md", isOpen = false, className }: FileI
             width={pixelSize}
             height={pixelSize}
             className={className}
+            editFileExtensionData={{
+                php: PHP,
+                zip: Zip,
+            }}
         />
     );
 }
@@ -83,6 +92,10 @@ export function FolderIconComponent({ name, isOpen = false, size = "md", classNa
             width={pixelSize}
             height={pixelSize}
             className={className}
+            editFolderNameData={{
+                img: FolderImages,
+                public_html: Http
+            }}
         />
     );
 }
@@ -103,6 +116,10 @@ export function StandaloneFileIcon({ name, size = "md", className }: StandaloneF
             width={pixelSize}
             height={pixelSize}
             className={className}
+            editFileExtensionData={{
+                php: PHP,
+                zip: Zip,
+            }}
         />
     );
 }

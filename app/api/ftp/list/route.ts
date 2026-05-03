@@ -6,13 +6,6 @@ export async function GET(request: Request) {
 
     const client = await getFTPClient();
     try {
-        await client.access({
-            host: process.env.FTP_HOST!,
-            user: process.env.FTP_USER!,
-            password: process.env.FTP_PASSWORD!,
-            secure: false,
-        });
-
         const files = await client.list(path);
         return Response.json({ files });
     } catch (error) {

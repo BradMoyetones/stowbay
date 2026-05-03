@@ -29,6 +29,9 @@ export function FileListRow({ file, onContextMenu }: FileListRowProps) {
     const handleDoubleClick = () => {
         if (isDirectory) {
             navigateTo(joinPath(currentPath, file.name));
+        } else {
+            // Abrir pestaña nueva con el editor
+            window.open(`/file/edit${joinPath(currentPath, file.name)}`, '_blank');
         }
     };
 

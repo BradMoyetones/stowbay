@@ -9,10 +9,12 @@ import { StatusBar } from "./status-bar";
 import { DropZone } from "./drop-zone";
 import { CreateFolderDialog } from "./create-folder-dialog";
 import { ResizablePanel } from "./resizable-panel";
+import { CreateFileDialog } from "./create-file-dialog";
 
 export function FTPManager() {
     const { navigateTo, loadDirectoryTree } = useFTPStore();
     const [showCreateFolder, setShowCreateFolder] = useState(false);
+    const [showCreateFile, setShowCreateFile] = useState(false);
 
     // Initialize
     useEffect(() => {
@@ -35,7 +37,7 @@ export function FTPManager() {
             {/* Main content */}
             <main className="flex-1 flex flex-col min-w-0">
                 {/* Toolbar */}
-                <Toolbar onCreateFolder={() => setShowCreateFolder(true)} />
+                <Toolbar onCreateFolder={() => setShowCreateFolder(true)} onCreateFile={() => setShowCreateFile(true)} />
 
                 {/* File list with drop zone */}
                 <DropZone>
@@ -50,6 +52,12 @@ export function FTPManager() {
             <CreateFolderDialog
                 open={showCreateFolder}
                 onOpenChange={setShowCreateFolder}
+            />
+
+            {/* Create file dialog */}
+            <CreateFileDialog
+                open={showCreateFile}
+                onOpenChange={setShowCreateFile}
             />
         </div>
     );

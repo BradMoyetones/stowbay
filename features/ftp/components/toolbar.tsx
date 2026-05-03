@@ -9,18 +9,21 @@ import {
     Grid,
     List,
     ArrowUp,
+    FilePlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Breadcrumbs } from "./breadcrumbs";
 import { useFTPStore } from "../store/ftp-store";
 import { cn } from "@/lib/utils";
 import { ModeToggle } from "@/components/mode-toggle";
+import { Separator } from "@/components/ui/separator";
 
 interface ToolbarProps {
     onCreateFolder: () => void;
+    onCreateFile: () => void;
 }
 
-export function Toolbar({ onCreateFolder }: ToolbarProps) {
+export function Toolbar({ onCreateFolder, onCreateFile }: ToolbarProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const {
         currentPath,
@@ -60,7 +63,7 @@ export function Toolbar({ onCreateFolder }: ToolbarProps) {
                     className="h-8 w-8 shrink-0"
                     title="Go up"
                 >
-                    <ArrowUp className="h-4 w-4" />
+                    <ArrowUp />
                     <span className="sr-only">Go up</span>
                 </Button>
 
@@ -97,7 +100,6 @@ export function Toolbar({ onCreateFolder }: ToolbarProps) {
                     size="sm"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isLoading}
-                    className="h-8 gap-1.5"
                 >
                     <Upload />
                     <span className="hidden sm:inline">Upload</span>
@@ -109,10 +111,19 @@ export function Toolbar({ onCreateFolder }: ToolbarProps) {
                     size="sm"
                     onClick={onCreateFolder}
                     disabled={isLoading}
-                    className="h-8 gap-1.5"
                 >
-                    <FolderPlus className="h-4 w-4" />
+                    <FolderPlus />
                     <span className="hidden sm:inline">New Folder</span>
+                </Button>
+
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={onCreateFile}
+                    disabled={isLoading}
+                >
+                    <FilePlus />
+                    <span className="hidden sm:inline">New File</span>
                 </Button>
 
                 {/* Delete */}
@@ -121,7 +132,7 @@ export function Toolbar({ onCreateFolder }: ToolbarProps) {
                     size="sm"
                     onClick={deleteSelected}
                     disabled={!hasSelection || isLoading}
-                    className="h-8 gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10"
+                    className="text-destructive hover:text-destructive hover:bg-destructive/10"
                 >
                     <Trash2 />
                     <span className="hidden sm:inline">
@@ -129,7 +140,7 @@ export function Toolbar({ onCreateFolder }: ToolbarProps) {
                     </span>
                 </Button>
 
-                <div className="h-4 w-px bg-border mx-2" />
+                <Separator orientation="vertical" className="mr-2" />
 
                 {/* View mode toggle */}
                 <div className="flex items-center bg-secondary rounded-md">

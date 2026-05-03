@@ -78,35 +78,31 @@ export const ftpService = {
     ): Promise<{ success: boolean; uploadedFiles: FTPFile[] }> {
         console.log(`[FTP] Uploading ${files.length} file(s) to ${targetPath}`);
 
-        const uploadedFiles: FTPFile[] = [];
+        try {
+            const formData = new FormData();
+            formData.append("path", targetPath);
 
-        for (const file of files) {
-            await delay(randomDelay());
-            console.log(`[FTP] Uploading: ${file.name} (${file.size} bytes)`);
+            files.forEach((file) => {
+                formData.append("file", file);
+            });
 
-            const newFile: FTPFile = {
-                name: file.name,
-                type: 1,
-                size: file.size,
-                rawModifiedAt: new Date().toISOString(),
-                modifiedAt: new Date().toISOString(),
-                permissions: { user: 6, group: 4, world: 4 },
-                group: "1024",
-                user: "1021",
-                uniqueID: `upload-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-            };
+            const response = await fetch("/api/ftp", {
+                method: "POST",
+                body: formData,
+            });
 
-            uploadedFiles.push(newFile);
+            const data = await response.json();
 
-            // Add to mock filesystem (temporary, will be lost on refresh)
-            const targetDir = mockFileSystem[targetPath];
-            if (targetDir) {
-                targetDir.push(newFile);
+            if (!response.ok) {
+                throw new Error(data.error || "Failed to upload files to FTP server");
             }
-        }
 
-        console.log(`[FTP] Successfully uploaded ${uploadedFiles.length} file(s)`);
-        return { success: true, uploadedFiles };
+            console.log(`[FTP] ${files.length} file(s) uploaded successfully`);
+            return { success: true, uploadedFiles: [] };
+        } catch (error: any) {
+            console.error("[FTP] Error uploading files:", error.message);
+            return { success: false, uploadedFiles: [] };
+        }
     },
 
     /**
@@ -117,26 +113,23 @@ export const ftpService = {
         currentPath: string
     ): Promise<{ success: boolean; deletedCount: number }> {
         console.log(`[FTP] Deleting ${files.length} item(s) from ${currentPath}`);
-        await delay(randomDelay());
 
-        for (const file of files) {
-            console.log(`[FTP] Deleting: ${file.name}`);
+        // Call FTP API to delete
+        const response = await fetch("/api/ftp", {
+            method: "DELETE",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                files,
+                currentPath,
+            }),
+        });
 
-            // Remove from mock filesystem
-            const targetDir = mockFileSystem[currentPath];
-            if (targetDir) {
-                const index = targetDir.findIndex((f) => f.uniqueID === file.uniqueID);
-                if (index !== -1) {
-                    targetDir.splice(index, 1);
-                }
-            }
+        const data = await response.json();
 
-            // If it's a directory, also remove its contents
-            if (file.type === 2) {
-                const dirPath = joinPath(currentPath, file.name);
-                delete mockFileSystem[dirPath];
-                console.log(`[FTP] Removed directory contents: ${dirPath}`);
-            }
+        if (!response.ok) {
+            throw new Error(data.error || "Failed to delete files");
         }
 
         console.log(`[FTP] Successfully deleted ${files.length} item(s)`);
@@ -152,7 +145,24 @@ export const ftpService = {
         currentPath: string
     ): Promise<{ success: boolean; newFile: FTPFile }> {
         console.log(`[FTP] Renaming ${file.name} to ${newName}`);
-        await delay(randomDelay());
+
+        // Call FTP API to rename
+        const response = await fetch("/api/ftp/rename", {
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                oldPath: joinPath(currentPath, file.name),
+                newPath: joinPath(currentPath, newName),
+            }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Failed to rename file");
+        }
 
         const newFile: FTPFile = {
             ...file,
@@ -160,67 +170,109 @@ export const ftpService = {
             modifiedAt: new Date().toISOString(),
         };
 
-        // Update in mock filesystem
-        const targetDir = mockFileSystem[currentPath];
-        if (targetDir) {
-            const index = targetDir.findIndex((f) => f.uniqueID === file.uniqueID);
-            if (index !== -1) {
-                targetDir[index] = newFile;
-            }
-        }
-
         console.log(`[FTP] Successfully renamed to ${newName}`);
         return { success: true, newFile };
     },
 
-    /**
-     * Create a new directory (mock)
-     */
     async createDirectory(
         name: string,
         parentPath: string
-    ): Promise<{ success: boolean; directory: FTPFile }> {
-        console.log(`[FTP] Creating directory ${name} in ${parentPath}`);
-        await delay(randomDelay());
+    ): Promise<{ success: boolean }> {
+        try {
+            const response = await fetch("/api/ftp/dir", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name,
+                    parentPath,
+                    type: "folder" // Indicamos que es carpeta
+                }),
+            });
 
-        const newDir: FTPFile = {
-            name,
-            type: 2,
-            size: 4096,
-            rawModifiedAt: new Date().toISOString(),
-            modifiedAt: new Date().toISOString(),
-            permissions: { user: 7, group: 5, world: 5 },
-            group: "1024",
-            user: "1021",
-            uniqueID: `dir-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        };
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error);
 
-        // Add to parent directory
-        const parentDir = mockFileSystem[parentPath];
-        if (parentDir) {
-            parentDir.push(newDir);
+            return { success: true };
+        } catch (error: any) {
+            console.error("[FTP] Error:", error.message);
+            throw error;
         }
+    },
 
-        // Create empty directory entry
-        const newPath = joinPath(parentPath, name);
-        mockFileSystem[newPath] = [];
+    async createFile(
+        name: string,
+        parentPath: string
+    ): Promise<{ success: boolean }> {
+        try {
+            const response = await fetch("/api/ftp/dir", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name,
+                    parentPath,
+                    type: "file" // Indicamos que es archivo
+                }),
+            });
 
-        console.log(`[FTP] Successfully created directory ${name}`);
-        return { success: true, directory: newDir };
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error);
+
+            return { success: true };
+        } catch (error: any) {
+            console.error("[FTP] Error:", error.message);
+            throw error;
+        }
     },
 
     /**
-     * Download a file (mock - just logs the action)
+     * Download a file
      */
     async downloadFile(file: FTPFile, currentPath: string): Promise<void> {
         console.log(`[FTP] Downloading file: ${file.name} from ${currentPath}`);
-        await delay(randomDelay());
-        console.log(`[FTP] Download complete: ${file.name} (${file.size} bytes)`);
 
-        // In a real implementation, this would trigger a file download
-        // For now, we just show an alert
-        alert(`Mock download: ${file.name}\n\nIn production, this would download the file from ${joinPath(currentPath, file.name)}`);
+        const response = await fetch(`/api/ftp/download?path=${joinPath(currentPath, file.name)}`);
+
+        if (!response.ok) {
+            throw new Error(`Failed to download file: ${response.statusText}`);
+        }
+
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = file.name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+
+        console.log(`[FTP] File downloaded: ${file.name} (${file.size} bytes)`);
     },
+
+    /**
+     * Get the text content of a file
+     */
+    async getFileContent(path: string): Promise<string> {
+        const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+        const response = await fetch(`${baseUrl}/api/ftp/file?path=${encodeURIComponent(path)}`, { cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        return data.content;
+    },
+
+    /**
+     * Save the new content to the server
+     */
+    async updateFileContent(path: string, content: string): Promise<boolean> {
+        const response = await fetch("/api/ftp/file", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path, content }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        return data.success;
+    }
 };
 
 export type FTPService = typeof ftpService;

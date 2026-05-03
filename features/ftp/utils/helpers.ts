@@ -121,6 +121,7 @@ export function sortFiles(
 }
 
 export function joinPath(...parts: string[]): string {
+    console.log("parts", parts);
     const joined = parts
         .map((part) => part.replace(/^\/+|\/+$/g, ""))
         .filter(Boolean)
