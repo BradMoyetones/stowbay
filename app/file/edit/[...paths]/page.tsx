@@ -20,7 +20,10 @@ export default async function page({ params }: Props) {
 
     return (
         <div>
-            <FileEditor fileContent={fileContent} />
+            <FileEditor
+                fileContent={fileContent}
+                fileName={paths[paths.length - 1]}
+            />
         </div>
     );
 }
