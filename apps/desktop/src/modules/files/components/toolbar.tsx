@@ -1,18 +1,32 @@
 import { Button } from '@stowbay/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@stowbay/ui/dropdown-menu';
 import { cn } from 'cn';
-import { ArrowLeft, ArrowRight, Files, Folder, FolderPlus, FolderUp, RefreshCw, Upload } from 'lucide-react';
+import {
+    ArrowLeft,
+    ArrowRight,
+    Files,
+    Folder,
+    FolderPlus,
+    FolderUp,
+    LayoutGrid,
+    List,
+    RefreshCw,
+    Upload,
+} from 'lucide-react';
 import { useSites } from '@/modules/sites/store';
 import { Crumbs } from '@/shared/components/crumbs';
 import { IconButton } from '@/shared/components/icon-button';
 import { ViewHeader } from '@/shared/components/view-header';
 import { pickAndUpload } from '../actions';
-import { ask, goBack, goForward, goUp, refresh, useFiles, visit } from '../store';
+import { ask, goBack, goForward, goUp, refresh, setView, useFiles, visit } from '../store';
+
+const PRESSED = 'aria-pressed:bg-secondary aria-pressed:text-foreground';
 
 /** Where the person is, and what can be done in the open folder. */
 export function Toolbar({ loading }: { loading: boolean }) {
     const siteName = useSites((s) => s.site!.name);
     const path = useFiles((s) => s.path);
+    const view = useFiles((s) => s.view);
     const canGoBack = useFiles((s) => s.back.length > 0);
     const canGoForward = useFiles((s) => s.forward.length > 0);
     return (
@@ -29,6 +43,22 @@ export function Toolbar({ loading }: { loading: boolean }) {
             <Crumbs root={siteName} path={path} onVisit={visit} className="ml-2.5" />
             <IconButton label="Actualizar" onClick={refresh}>
                 <RefreshCw className={cn(loading && 'animate-spin')} />
+            </IconButton>
+            <IconButton
+                label="Ver como lista"
+                aria-pressed={view === 'list'}
+                className={PRESSED}
+                onClick={() => setView('list')}
+            >
+                <List />
+            </IconButton>
+            <IconButton
+                label="Ver como cuadrícula"
+                aria-pressed={view === 'grid'}
+                className={PRESSED}
+                onClick={() => setView('grid')}
+            >
+                <LayoutGrid />
             </IconButton>
             <Button
                 variant="secondary"

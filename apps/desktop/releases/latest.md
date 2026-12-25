@@ -26,6 +26,9 @@ It speaks FTP, with encryption whenever the server offers it. Passwords are kept
 ## Your files
 
 - **Folders of any size.** One with 12,000 files opens in about half a second and scrolls without stopping.
+- **Buscar archivos o comandos** (Search files or commands), on **Ctrl+K**, goes to a file of the folders that you have
+  opened, to another site, or to anything the app does.
+- **As a list or as a grid**, with the same keys as in the file manager of your system.
 - **Several sites**, each with its colour. Changing from one to another takes two clicks.
 - **The connection looks after itself.** Hostings close the ones that are quiet. Stowbay opens it again when it is
   needed, and tells you only if it cannot.
@@ -83,6 +86,7 @@ is new.
 ## What it does not do yet
 
 - SFTP.
+- Searching in folders that you have not opened. FTP has no way to ask for it.
 - Copying the database directly, without a plugin.
 - Encrypting the backups. They are on your disk as they were on the server.
 

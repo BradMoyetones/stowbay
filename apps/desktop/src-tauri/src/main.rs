@@ -4,6 +4,7 @@
 mod app;
 mod commands;
 mod error;
+mod menu;
 mod passwords;
 mod settings;
 mod sites;
@@ -33,6 +34,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_menu_event(menu::on_event)
         // The window starts hidden: it is shown once the page has its theme, so it does not flash white.
         .on_page_load(|webview, payload| {
             if payload.event() != PageLoadEvent::Finished {
@@ -73,6 +75,9 @@ fn main() {
             let sites = Sites::open(&database)?;
             let settings = Settings::open(folder.join("settings.json"));
             app.manage(App::new(sites, queue, history, backups, settings));
+            if cfg!(target_os = "macos") {
+                app.set_menu(menu::of_the_screen(app.handle())?)?;
+            }
             window::open_from_notices(app.handle())?;
             // Without it, opening the app again brings its window back.
             if let Err(e) = tray::add(app) {

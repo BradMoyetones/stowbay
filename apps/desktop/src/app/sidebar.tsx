@@ -7,9 +7,9 @@ import { isPending, useTransfers } from '@/modules/transfers/store';
 import { NavItem } from '@/shared/components/nav-item';
 import { goTo, showTab, useNavigation, type Section } from '@/shared/navigation';
 
-type Place = Exclude<Section, 'settings' | 'notes'>;
+export type Place = Exclude<Section, 'settings' | 'notes'>;
 
-const SECTIONS: Record<Place, { name: string; icon: LucideIcon }> = {
+export const SECTIONS: Record<Place, { name: string; icon: LucideIcon }> = {
     files: { name: 'Archivos', icon: Files },
     transfers: { name: 'Transferencias', icon: ArrowUpDown },
     backups: { name: 'Copias de seguridad', icon: ArchiveRestore },
@@ -17,7 +17,7 @@ const SECTIONS: Record<Place, { name: string; icon: LucideIcon }> = {
 };
 
 /** Going to the files when they are already on screen leaves the open file and shows the folder. */
-const go = (section: Place) =>
+export const goToSection = (section: Place) =>
     section === 'files' && useNavigation.getState().section === section ? showTab(null) : goTo(section);
 
 export function Sidebar() {
@@ -32,7 +32,13 @@ export function Sidebar() {
                 {(Object.keys(SECTIONS) as Place[]).map((id) => {
                     const { name, icon } = SECTIONS[id];
                     return (
-                        <NavItem key={id} name={name} icon={icon} active={id === section} onClick={() => go(id)}>
+                        <NavItem
+                            key={id}
+                            name={name}
+                            icon={icon}
+                            active={id === section}
+                            onClick={() => goToSection(id)}
+                        >
                             {id === 'transfers' && pending > 0 && (
                                 <span className="ml-auto rounded-full bg-secondary px-[7px] py-0.5 text-[11px] leading-[14px] font-semibold text-secondary-foreground tabular-nums">
                                     {pending}

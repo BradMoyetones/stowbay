@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@stowbay/ui/input';
 import { LoaderCircle } from 'lucide-react';
 import { count, displayName } from '../format';
+import { focusContent } from '../overlay';
 import { Problem } from './problem';
 
 /** Names that are shown. The rest are counted. */
@@ -26,15 +27,7 @@ const Close = createContext(() => {});
 export function Question({ close, children }: { close: () => void; children: ReactNode }) {
     return (
         <Dialog open={!!children} onOpenChange={(open) => !open && close()}>
-            <DialogContent
-                className="sm:max-w-md"
-                // Nothing in particular opened it: back to the files, or to the text.
-                onCloseAutoFocus={() =>
-                    (
-                        document.getElementById('files') ?? document.querySelector<HTMLElement>('main .cm-content')
-                    )?.focus()
-                }
-            >
+            <DialogContent className="sm:max-w-md" onCloseAutoFocus={focusContent}>
                 <Close value={close}>{children}</Close>
             </DialogContent>
         </Dialog>

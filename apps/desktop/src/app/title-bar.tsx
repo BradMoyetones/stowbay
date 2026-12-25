@@ -7,6 +7,7 @@ import { useSites } from '@/modules/sites/store';
 import { IconButton } from '@/shared/components/icon-button';
 import { Logo } from '@/shared/components/logo';
 import { goTo, useNavigation } from '@/shared/navigation';
+import { Palette } from './palette';
 import { Tabs } from './tabs';
 
 export function TitleBar() {
@@ -21,10 +22,11 @@ export function TitleBar() {
             <Logo />
             {hasSite ? <SiteSwitcher /> : <span className="pointer-events-none font-medium">Stowbay</span>}
             <Tabs />
+            <Palette />
             <IconButton
                 label="Ajustes"
                 aria-current={inSettings ? 'page' : undefined}
-                className="mr-1 ml-auto aria-[current]:bg-sidebar-accent aria-[current]:text-sidebar-primary"
+                className="mr-1 aria-[current]:bg-sidebar-accent aria-[current]:text-sidebar-primary"
                 onClick={() => goTo('settings')}
             >
                 <Settings strokeWidth={1.75} />

@@ -23,6 +23,7 @@ export const SHORTCUT_GROUPS = {
 };
 
 export const SHORTCUTS = {
+    search: { group: 'app', label: 'Buscar archivos o comandos', keys: ['mod+K'] },
     refresh: { group: 'app', label: 'Actualizar', keys: ['F5', 'mod+R'] },
     settings: { group: 'app', label: 'Abrir los ajustes', keys: ['mod+,'] },
 

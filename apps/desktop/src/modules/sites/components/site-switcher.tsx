@@ -12,20 +12,7 @@ import {
 import { Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
 import { connect, editSite, useSites } from '../store';
 import { RemoveSite } from './remove-site';
-
-const COLORS = ['#e8590c', '#2f7de1', '#2b8a3e', '#9c36b5', '#c2255c', '#0c8599', '#a16207'];
-
-function Badge({ site }: { site: Site }) {
-    return (
-        <span
-            aria-hidden
-            className="grid size-5 shrink-0 place-items-center rounded-[5px] text-[11px] font-bold text-white uppercase"
-            style={{ background: COLORS[(site.id! - 1) % COLORS.length] }}
-        >
-            {site.name[0]}
-        </span>
-    );
-}
+import { SiteBadge } from './site-badge';
 
 export function SiteSwitcher() {
     const sites = useSites((s) => s.sites);
@@ -38,7 +25,7 @@ export function SiteSwitcher() {
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant="outline" className="h-[30px] max-w-60 gap-2 pr-2.5 pl-1.5">
-                        <Badge site={site} />
+                        <SiteBadge site={site} />
                         <span className="truncate">{site.name}</span>
                         <ChevronDown className="size-3.5 text-muted-foreground" />
                     </Button>
@@ -46,7 +33,7 @@ export function SiteSwitcher() {
                 <DropdownMenuContent className="w-60">
                     {sites?.map((other) => (
                         <DropdownMenuItem key={other.id} onSelect={() => other.id !== site.id && connect(other)}>
-                            <Badge site={other} />
+                            <SiteBadge site={other} />
                             <span className="flex-1 truncate">{other.name}</span>
                             {other.id === site.id && <Check />}
                         </DropdownMenuItem>
