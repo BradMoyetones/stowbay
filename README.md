@@ -10,12 +10,14 @@ Tauri, React and Rust.
 
 ## Layout
 
-| Folder          | What it is                                           |
-| --------------- | ---------------------------------------------------- |
-| `apps/desktop`  | The app: the interface and its Tauri shell           |
-| `crates/engine` | The FTP engine. It knows nothing about the interface |
-| `packages/ui`   | Design tokens and shadcn/ui components               |
-| `packages/api`  | The only door between the interface and Tauri        |
+| Folder            | What it is                                                |
+| ----------------- | --------------------------------------------------------- |
+| `apps/desktop`    | The app: the interface and its Tauri shell                |
+| `crates/engine`   | The FTP engine. It knows nothing about the interface      |
+| `crates/queue`    | Transfers and deletions, that go on after closing the app |
+| `crates/database` | Opens and updates the SQLite files                        |
+| `packages/ui`     | Design tokens and shadcn/ui components                    |
+| `packages/api`    | The only door between the interface and Tauri             |
 
 ## Development
 
@@ -26,11 +28,11 @@ pnpm install
 pnpm tauri
 ```
 
-The engine is tested against vsftpd, ProFTPD and Pure-FTPd, in Docker:
+The engine and the queue are tested against vsftpd, ProFTPD and Pure-FTPd, in Docker:
 
 ```sh
 docker compose -f crates/engine/tests/servers/compose.yaml up -d --build --wait
-cargo test -p stowbay-engine -- --include-ignored
+cargo test -p stowbay-engine -p stowbay-queue -- --include-ignored
 ```
 
 `pnpm check` runs everything CI does.

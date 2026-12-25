@@ -29,6 +29,18 @@ pub enum Error {
     #[error("the server does not offer encryption: {0}")]
     NoEncryption(String),
 
+    /// The server is leaving, or has too many connections of ours.
+    #[error("{0}")]
+    TooMany(String),
+
+    /// What arrived is not the whole file.
+    #[error("the file did not arrive complete")]
+    Incomplete,
+
+    /// The trash keeps the path in the name, and this one does not fit.
+    #[error("the path is too long for the trash")]
+    PathTooLong,
+
     /// The connection broke or never started.
     #[error("{0}")]
     Connection(String),
@@ -36,6 +48,31 @@ pub enum Error {
     /// Reading or writing on this computer.
     #[error(transparent)]
     Io(#[from] std::io::Error),
+}
+
+impl Error {
+    /// The connection is no longer good, and with a new one the same thing may work.
+    pub fn is_lost_connection(&self) -> bool {
+        matches!(self, Self::Timeout | Self::Connection(_) | Self::TooMany(_) | Self::Tls(_))
+    }
+
+    /// A name for the kind of error, for the interface to write its message, and what the server or the system said.
+    pub fn parts(&self) -> (&'static str, String) {
+        let (code, detail) = match self {
+            Self::UntrustedCertificate(found) => return ("untrustedCertificate", found.to_string()),
+            Self::Io(e) => return ("io", e.to_string()),
+            Self::Timeout => ("timeout", ""),
+            Self::Incomplete => ("incomplete", ""),
+            Self::PathTooLong => ("pathTooLong", ""),
+            Self::Login(reason) => ("login", reason.as_str()),
+            Self::Refused(reason) => ("refused", reason.as_str()),
+            Self::Tls(reason) => ("tls", reason.as_str()),
+            Self::NoEncryption(reason) => ("noEncryption", reason.as_str()),
+            Self::TooMany(reason) => ("tooMany", reason.as_str()),
+            Self::Connection(reason) => ("connection", reason.as_str()),
+        };
+        (code, detail.to_string())
+    }
 }
 
 impl From<rustls::Error> for Error {
@@ -47,11 +84,12 @@ impl From<rustls::Error> for Error {
 impl From<FtpError> for Error {
     fn from(e: FtpError) -> Self {
         match e {
-            // 421 closes the connection: the server is leaving or has too many of ours.
-            FtpError::UnexpectedResponse(reply) if reply.status == Status::NotAvailable => {
-                Self::Connection(text(&reply.body))
-            }
-            FtpError::UnexpectedResponse(reply) => Self::Refused(text(&reply.body)),
+            FtpError::UnexpectedResponse(reply) => match reply.status {
+                Status::NotAvailable => Self::TooMany(text(&reply.body)),
+                // It is not a no: the data did not get through.
+                Status::CannotOpenDataConnection | Status::TransferAborted => Self::Connection(text(&reply.body)),
+                _ => Self::Refused(text(&reply.body)),
+            },
             FtpError::SecureError(reason) => Self::Tls(reason),
             other => Self::Connection(other.to_string()),
         }

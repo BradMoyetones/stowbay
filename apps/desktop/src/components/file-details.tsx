@@ -1,21 +1,24 @@
+import type { ReactNode } from 'react';
 import type { Entry } from '@stowbay/api';
-import { displayName, explainPermissions, formatDate, formatPermissions, formatSize } from '@/lib/format';
+import { Button } from '@stowbay/ui/button';
+import { Download } from 'lucide-react';
+import { download } from '@/files';
+import { count, displayName, explainPermissions, formatDate, formatPermissions, formatSize } from '@/lib/format';
 import { baseName } from '@/lib/path';
 import { useStore } from '@/store';
 import { FileIcon } from './file-icon';
 
-const count = (n: number, one: string, many: string) => `${n.toLocaleString('es')} ${n === 1 ? one : many}`;
-
-/** The selected entry or, without one, the open folder. */
+/** What is selected or, without anything, the open folder. */
 export function FileDetails({ entries }: { entries: Entry[] }) {
     const path = useStore((s) => s.path);
     const siteName = useStore((s) => s.site!.name);
     const selected = useStore((s) => s.selected);
-    const entry = entries.find((e) => e.name === selected);
+    const chosen = entries.filter((e) => selected.has(e.name));
+    const [entry] = chosen;
     const folderName = displayName(baseName(path)) || siteName;
+    const folders = (chosen.length ? chosen : entries).filter((e) => e.folder).length;
 
     if (!entry) {
-        const folders = entries.filter((e) => e.folder).length;
         return (
             <Details
                 icon={{ name: path === '/' ? 'base' : baseName(path), folder: true }}
@@ -28,6 +31,28 @@ export function FileDetails({ entries }: { entries: Entry[] }) {
             />
         );
     }
+    const buttons = (
+        <Button variant="secondary" className="flex-1" onClick={() => void download(chosen)}>
+            <Download className="size-[15px]" /> Bajar
+        </Button>
+    );
+    if (chosen.length > 1) {
+        const size = chosen.reduce((sum, e) => sum + (e.kind === 'file' ? e.size : 0), 0);
+        return (
+            <Details
+                icon={{ name: '', folder: folders > 0 }}
+                title={count(chosen.length, 'elemento', 'elementos')}
+                subtitle={folderName}
+                facts={[
+                    ['Carpetas', folders.toLocaleString('es')],
+                    ['Archivos', (chosen.length - folders).toLocaleString('es')],
+                    ['Tamaño de los archivos', formatSize(size)],
+                ]}
+            >
+                {buttons}
+            </Details>
+        );
+    }
     const facts: [string, string][] = [];
     if (entry.kind === 'file') facts.push(['Tamaño', formatSize(entry.size)]);
     if (entry.target !== null) facts.push(['Enlace a', displayName(entry.target)]);
@@ -36,7 +61,11 @@ export function FileDetails({ entries }: { entries: Entry[] }) {
     if (entry.permissions !== null && entry.kind !== 'link') {
         facts.push(['Permisos', `${formatPermissions(entry.permissions)}, ${explainPermissions(entry.permissions)}`]);
     }
-    return <Details icon={entry} title={displayName(entry.name)} subtitle={folderName} facts={facts} />;
+    return (
+        <Details icon={entry} title={displayName(entry.name)} subtitle={folderName} facts={facts}>
+            {buttons}
+        </Details>
+    );
 }
 
 function Details(props: {
@@ -44,6 +73,7 @@ function Details(props: {
     title: string;
     subtitle: string;
     facts: [string, string][];
+    children?: ReactNode;
 }) {
     return (
         <aside aria-label="Detalles" className="flex h-full flex-col gap-4 overflow-y-auto px-[18px] py-5">
@@ -54,6 +84,7 @@ function Details(props: {
                     <p className="truncate text-[12.5px] text-muted-foreground">{props.subtitle}</p>
                 </div>
             </div>
+            {props.children && <div className="flex gap-2">{props.children}</div>}
             <dl className="flex flex-col gap-[7px]">
                 {props.facts.map(([name, value], i) => (
                     <div key={i} className="flex justify-between gap-4">

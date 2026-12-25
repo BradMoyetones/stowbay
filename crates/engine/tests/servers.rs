@@ -2,12 +2,15 @@
 //! `docker compose -f crates/engine/tests/servers/compose.yaml up -d --build --wait`
 //! `cargo test -p stowbay-engine -- --include-ignored`
 
+mod common;
+
+use std::fs;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, SystemTime};
 
-use stowbay_engine::{Connection, Entry, Error, Fingerprint, Kind, Listing, Server, Session};
-use tokio::io::copy_bidirectional;
-use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::watch;
+use common::*;
+use stowbay_engine::{Connection, Entry, Error, Fingerprint, Kind, Listing, PART, Result, Server, Session, TRASH};
+use stowbay_engine::{local_part, names, remote_part};
 use tokio::time::timeout;
 
 const VSFTPD: u16 = 2121;
@@ -18,26 +21,6 @@ const TLS13: u16 = 2124;
 
 /// Enough to notice a server that cuts TLS after a few transfers.
 const TRANSFERS: usize = 12;
-
-fn server(port: u16, trusted: Option<Fingerprint>) -> Server {
-    Server {
-        host: "127.0.0.1".into(),
-        port,
-        user: "demo".into(),
-        password: "demo1234".into(),
-        encrypted: true,
-        trusted,
-    }
-}
-
-/// Their certificates are self-signed: first they are refused, and then accepted by fingerprint.
-async fn trusted_server(port: u16) -> Server {
-    match Connection::open(&server(port, None)).await {
-        Err(Error::UntrustedCertificate(found)) => server(port, Some(found)),
-        Err(other) => panic!("expected an untrusted certificate: {other}"),
-        Ok(_) => panic!("a self-signed certificate must be refused"),
-    }
-}
 
 async fn transfers(port: u16) {
     let server = trusted_server(port).await;
@@ -50,17 +33,16 @@ async fn transfers(port: u16) {
     let mut connection = Connection::open(&server).await.unwrap();
     let content = |i: usize| vec![i as u8; i * 10_000];
     for i in 0..TRANSFERS {
-        let sent = connection.upload(&format!("engine-{i}.bin"), &mut content(i).as_slice()).await;
-        assert_eq!(sent.unwrap_or_else(|e| panic!("upload {i}: {e}")), content(i).len() as u64);
+        let done = AtomicU64::new(0);
+        let sent = connection.send(&mut content(i).as_slice(), &format!("engine-{i}.bin"), 0, &done).await;
+        sent.unwrap_or_else(|e| panic!("upload {i}: {e}"));
+        assert_eq!(done.into_inner(), content(i).len() as u64);
     }
     // A refused command leaves the connection usable.
-    assert!(matches!(connection.download("missing.bin", &mut Vec::new()).await, Err(Error::Refused(_))));
+    assert!(matches!(read(&mut connection, "missing.bin").await, Err(Error::Refused(_))));
     for i in 0..TRANSFERS {
-        let mut received = Vec::new();
-        connection
-            .download(&format!("engine-{i}.bin"), &mut received)
-            .await
-            .unwrap_or_else(|e| panic!("download {i}: {e}"));
+        let received = read(&mut connection, &format!("engine-{i}.bin")).await;
+        let received = received.unwrap_or_else(|e| panic!("download {i}: {e}"));
         assert!(received == content(i), "download {i} is different");
     }
     connection.close().await.unwrap();
@@ -83,10 +65,13 @@ async fn browsing(port: u16) {
     assert_eq!(find(&listing, "site").permissions, Some(0o755));
     assert_eq!(find(&listing, "www").kind, Kind::Link { target: "site".into(), to_folder: true });
     assert_eq!(find(&listing, "config").kind, Kind::Link { target: ".htaccess".into(), to_folder: false });
+    // Replacing a link changes the file it leads to, and that one keeps its permissions.
+    let listing = session.list_for(&format!("{home}/"), &["config"]).await.unwrap();
+    assert_eq!(find(&listing, "config").permissions, Some(0o644));
 
     // The server is in another time zone, and what it says must match the clock of this computer.
     let mut connection = Connection::open(&server).await.unwrap();
-    connection.upload("just-now.txt", &mut &b"now"[..]).await.unwrap();
+    write(&mut connection, "just-now.txt", b"now").await;
     let listing = session.list(&format!("{home}/")).await.unwrap();
     let modified = find(&listing, "just-now.txt").modified;
     let age = SystemTime::now().duration_since(modified).unwrap_or_else(|e| e.duration());
@@ -96,8 +81,7 @@ async fn browsing(port: u16) {
     let odd = format!("{home}/raro [1] *");
     let listing = session.list(&odd).await.unwrap();
     assert_eq!(listing.entries.len(), 1);
-    let mut content = Vec::new();
-    connection.download(&format!("{odd}/{}", listing.entries[0].name), &mut content).await.unwrap();
+    let content = read(&mut connection, &format!("{odd}/{}", listing.entries[0].name)).await.unwrap();
     assert_eq!(content, b"hola\n");
 
     assert!(matches!(session.list(&format!("{home}/missing")).await, Err(Error::Refused(_))));
@@ -109,38 +93,143 @@ async fn browsing(port: u16) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Line {
-    Open,
-    /// Every connection breaks. New ones work.
-    Cut,
-    /// Nothing passes and nobody says so, as when a router forgets a quiet connection.
-    Silent,
+/// Leaves the work half done, as a broken line would, once `done` gets to `bytes`.
+async fn cut_at<T>(bytes: u64, done: &AtomicU64, work: impl Future<Output = Result<T>>) {
+    tokio::select! {
+        biased;
+        () = async { while done.load(Relaxed) < bytes { tokio::task::yield_now().await } } => {}
+        result = work => panic!("it finished before the cut: {:?}", result.err()),
+    }
 }
 
-/// Stands between the engine and a server, to break the control connection on purpose.
-async fn proxy(port: u16) -> (u16, watch::Sender<Line>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap().port();
-    let (sender, line) = watch::channel(Line::Open);
-    tokio::spawn(async move {
-        while let Ok((mut client, _)) = listener.accept().await {
-            let mut line = line.clone();
-            line.mark_unchanged();
-            tokio::spawn(async move {
-                let mut server = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-                tokio::select! {
-                    _ = copy_bidirectional(&mut client, &mut server) => {}
-                    _ = line.changed() => {
-                        if *line.borrow() == Line::Silent {
-                            tokio::time::sleep(Duration::from_secs(120)).await;
-                        }
-                    }
-                }
-            });
-        }
-    });
-    (address, sender)
+/// A file cut halfway is continued, and until it is whole the one it replaces is still there.
+async fn files_arrive_whole(port: u16) {
+    const SIZE: usize = 24 << 20;
+    const HALF: u64 = SIZE as u64 / 2;
+    let server = trusted_server(port).await;
+    let mut connection = Connection::open(&server).await.unwrap();
+    let (local, remote) = workplace(&mut connection, "whole").await;
+    let (here, there) = (local.join("big.php"), format!("{remote}/big [1].php"));
+    let (old, new) = (b"the old one".to_vec(), content(SIZE));
+    fs::write(&here, &new).unwrap();
+    write(&mut connection, &there, &old).await;
+
+    let done = AtomicU64::new(0);
+    cut_at(HALF, &done, connection.upload(&here, &there, true, Some(0o640), false, &done)).await;
+    let mut connection = Connection::open(&server).await.unwrap();
+    assert!(read(&mut connection, &there).await.unwrap() == old, "half a file took the place of the good one");
+    connection.upload(&here, &there, true, Some(0o640), true, &done).await.unwrap();
+    assert_eq!(done.load(Relaxed), SIZE as u64);
+    assert!(read(&mut connection, &there).await.unwrap() == new, "the upload is different");
+    let listing = connection.list(&remote).await.unwrap();
+    assert_eq!(listing.entries.len(), 1, "the provisional file is still there");
+    assert_eq!(listing.entries[0].permissions, Some(0o640));
+
+    let to = local.join("down.php");
+    let part = local_part(&to, 7);
+    cut_at(HALF, &done, connection.download(&there, &to, &part, SIZE as u64, false, &done)).await;
+    assert!(!to.exists());
+    let mut connection = Connection::open(&server).await.unwrap();
+    // Something took the name meanwhile: it is not touched.
+    fs::write(&to, "mine").unwrap();
+    let saved = connection.download(&there, &to, &part, SIZE as u64, true, &done).await.unwrap();
+    assert_eq!(saved, local.join("down (2).php"));
+    assert!(fs::read(&saved).unwrap() == new, "the download is different");
+    assert_eq!(fs::read(&to).unwrap(), b"mine");
+    assert_eq!(fs::read_dir(&local).unwrap().count(), 3);
+
+    // Empty files, and one that is not there.
+    fs::write(&here, "").unwrap();
+    connection.upload(&here, &there, true, None, true, &done).await.unwrap();
+    assert_eq!(connection.size(&there).await.unwrap(), Some(0));
+    let missing = connection.upload(&here, &format!("{remote}/missing/a"), true, None, false, &done).await;
+    assert!(matches!(missing, Err(Error::Refused(_))));
+
+    // Something took the name after it was chosen, and it was not to be replaced.
+    fs::write(&here, "mine").unwrap();
+    write(&mut connection, &there, b"theirs").await;
+    connection.upload(&here, &there, false, None, false, &done).await.unwrap();
+    assert_eq!(read(&mut connection, &there).await.unwrap(), b"theirs");
+    assert_eq!(read(&mut connection, &format!("{remote}/big [1] (2).php")).await.unwrap(), b"mine");
+
+    // It broke when the old file had already stepped aside: cancelling brings it back.
+    let aside = format!("{remote}/{PART}replaced-big [1].php");
+    connection.rename(&there, &aside).await.unwrap();
+    write(&mut connection, &remote_part(&there), b"the new one").await;
+    connection.discard(&there).await.unwrap();
+    assert_eq!(read(&mut connection, &there).await.unwrap(), b"theirs");
+    assert_eq!(connection.list(&remote).await.unwrap().entries.len(), 2);
+}
+
+/// Whatever it is, it goes to the trash whole and comes back to where it was.
+async fn trash_and_back(port: u16) {
+    let server = trusted_server(port).await;
+    let mut connection = Connection::open(&server).await.unwrap();
+    let (_, remote) = workplace(&mut connection, "trash").await;
+    let mut session = Session::open(server).await.unwrap();
+    let odd = format!("{remote}/100% a_b [1]");
+    session.make_folder(&odd).await.unwrap();
+    write(&mut connection, &format!("{odd}/.htaccess"), b"inside").await;
+    let file = format!("{remote}/a.txt");
+    write(&mut connection, &file, b"first").await;
+
+    let folder_name = session.trash(&odd).await.unwrap();
+    let file_name = session.trash(&file).await.unwrap();
+    assert!(connection.list(&remote).await.unwrap().entries.is_empty());
+    let trashed = session.trashed().await.unwrap();
+    let find = |name: &str| trashed.iter().find(|t| t.entry.name == name).unwrap();
+    assert_eq!((find(&folder_name).path.as_str(), &find(&folder_name).entry.kind), (odd.as_str(), &Kind::Folder));
+    assert!(find(&file_name).deleted.elapsed().unwrap_or_default() < Duration::from_secs(30));
+    let closed = names::join(&names::join(session.home(), TRASH), ".htaccess");
+    let size = connection.size(&closed).await.unwrap();
+    assert!(size.is_some_and(|size| size > 0), "anyone can read the trash");
+    // It broke while closing it: the next one that uses it finishes the job.
+    write(&mut connection, &closed, b"").await;
+    let mut other = Session::open(trusted_server(port).await).await.unwrap();
+    write(&mut connection, &format!("{remote}/b.txt"), b"x").await;
+    other.trash(&format!("{remote}/b.txt")).await.unwrap();
+    assert_eq!(connection.size(&closed).await.unwrap(), size);
+
+    // Its place was taken meanwhile.
+    write(&mut connection, &file, b"second").await;
+    assert_eq!(session.restore(find(&file_name)).await.unwrap(), format!("{remote}/a (2).txt"));
+    assert_eq!(read(&mut connection, &file).await.unwrap(), b"second");
+    assert_eq!(read(&mut connection, &format!("{remote}/a (2).txt")).await.unwrap(), b"first");
+    // The folder it was in is no longer there.
+    let moved = format!("{remote}-moved");
+    session.rename(&remote, &moved).await.unwrap();
+    assert_eq!(session.restore(find(&folder_name)).await.unwrap(), odd);
+    assert_eq!(read(&mut connection, &format!("{odd}/.htaccess")).await.unwrap(), b"inside");
+    assert!(connection.exists(&odd).await.unwrap() && !connection.exists(&file).await.unwrap());
+    assert!(matches!(session.trash(&file).await, Err(Error::Refused(_))));
+}
+
+/// Everything inside a folder goes, and nothing outside of it.
+async fn deletes_only_what_is_inside(port: u16) {
+    let server = trusted_server(port).await;
+    let mut connection = Connection::open(&server).await.unwrap();
+    let (_, remote) = workplace(&mut connection, "delete").await;
+    for folder in ["/doomed", "/doomed/a b", "/doomed/a b/[1]", "/doomed/empty"] {
+        connection.make_folder(&format!("{remote}{folder}")).await.unwrap();
+    }
+    for file in ["/safe.txt", "/doomed/.hidden", "/doomed/a b/1.txt", "/doomed/a b/[1]/*.txt"] {
+        write(&mut connection, &format!("{remote}{file}"), b"x").await;
+    }
+    let deleted = AtomicU64::new(0);
+    connection.delete_all(&format!("{remote}/doomed"), &deleted).await.unwrap();
+    assert_eq!(deleted.load(Relaxed), 7);
+    let left = connection.list(&remote).await.unwrap().entries;
+    assert_eq!(left.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["safe.txt"]);
+    connection.delete_all(&format!("{remote}/safe.txt"), &deleted).await.unwrap();
+    assert_eq!(deleted.load(Relaxed), 8);
+    let missing = connection.delete_all(&format!("{remote}/doomed"), &deleted).await;
+    assert!(matches!(missing, Err(Error::Refused(reason)) if reason.contains("/doomed: ")));
+
+    // A link to a folder that the server does not let delete: what it leads to is not touched.
+    let (home, _) = names::split(&remote);
+    let link = connection.delete_all(&format!("{home}/locked/link"), &deleted).await;
+    assert!(matches!(link, Err(Error::Refused(_))) && deleted.load(Relaxed) == 8);
+    assert_eq!(connection.list(&format!("{home}/site")).await.unwrap().entries.len(), 200);
 }
 
 async fn comes_back(port: u16, how: Line) {
@@ -168,6 +257,24 @@ macro_rules! on_each_server {
             #[ignore = "needs the FTP servers"]
             async fn browsing() {
                 timeout(Duration::from_secs(60), super::browsing($port)).await.expect("the server stopped answering");
+            }
+
+            #[tokio::test]
+            #[ignore = "needs the FTP servers"]
+            async fn files_arrive_whole() {
+                timeout(Duration::from_secs(90), super::files_arrive_whole($port)).await.expect("it took too long");
+            }
+
+            #[tokio::test]
+            #[ignore = "needs the FTP servers"]
+            async fn trash_and_back() {
+                timeout(Duration::from_secs(60), super::trash_and_back($port)).await.expect("it took too long");
+            }
+
+            #[tokio::test]
+            #[ignore = "needs the FTP servers"]
+            async fn deletes_only_what_is_inside() {
+                timeout(Duration::from_secs(60), super::deletes_only_what_is_inside($port)).await.expect("it took too long");
             }
 
             #[tokio::test]

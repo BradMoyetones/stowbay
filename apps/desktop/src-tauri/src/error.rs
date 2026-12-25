@@ -1,5 +1,5 @@
 use serde::Serialize;
-use serde::ser::SerializeStruct;
+use stowbay_queue::Problem;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -20,31 +20,42 @@ pub enum Error {
 
     #[error("the site does not exist or is not connected")]
     NoSite,
+
+    #[error(transparent)]
+    Queue(#[from] stowbay_queue::Error),
+
+    /// Something else in the folder has that name.
+    #[error("the name is taken")]
+    Taken,
+
+    /// A name that would not stay in its folder, or that a server cannot take.
+    #[error("the name is not valid")]
+    BadName,
+
+    #[error("{0}")]
+    Unexpected(String),
 }
 
-/// `code` is for the interface, which writes the message. `detail` is what the server or the system said.
-impl Serialize for Error {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        use stowbay_engine::Error as Engine;
+impl Error {
+    /// `code` is for the interface, which writes the message. `detail` is what the server or the system said.
+    pub fn problem(&self) -> Problem {
         let (code, detail) = match self {
-            Self::Engine(e) => match e {
-                Engine::UntrustedCertificate(found) => ("untrustedCertificate", found.to_string()),
-                Engine::Timeout => ("timeout", String::new()),
-                Engine::Login(reason) => ("login", reason.clone()),
-                Engine::Refused(reason) => ("refused", reason.clone()),
-                Engine::Tls(reason) => ("tls", reason.clone()),
-                Engine::NoEncryption(reason) => ("noEncryption", reason.clone()),
-                Engine::Connection(reason) => ("connection", reason.clone()),
-                Engine::Io(e) => ("io", e.to_string()),
-            },
+            Self::Engine(e) => return Problem::from(e),
             Self::PasswordNeeded => ("passwordNeeded", String::new()),
             Self::Keychain(e) => ("keychain", e.to_string()),
-            Self::Database(e) => ("database", e.to_string()),
+            Self::Database(e) | Self::Queue(stowbay_queue::Error::Database(e)) => ("database", e.to_string()),
+            Self::Queue(stowbay_queue::Error::Io(e)) => ("io", e.to_string()),
             Self::NoSite => ("noSite", String::new()),
+            Self::Taken => ("taken", String::new()),
+            Self::BadName => ("badName", String::new()),
+            Self::Unexpected(e) => ("unexpected", e.clone()),
         };
-        let mut error = serializer.serialize_struct("Error", 2)?;
-        error.serialize_field("code", code)?;
-        error.serialize_field("detail", &detail)?;
-        error.end()
+        Problem { code: code.into(), detail }
+    }
+}
+
+impl Serialize for Error {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        self.problem().serialize(serializer)
     }
 }

@@ -1,4 +1,14 @@
-import { api, toApiError, type ApiError, type Connected, type Folder, type Site } from '@stowbay/api';
+import {
+    api,
+    toApiError,
+    type ApiError,
+    type Connected,
+    type Entry,
+    type Existing,
+    type Folder,
+    type Site,
+    type Trash,
+} from '@stowbay/api';
 import { create } from 'zustand';
 import { parent } from './lib/path';
 
@@ -11,7 +21,20 @@ export interface FolderState {
     error?: ApiError;
 }
 
+/** What is being asked. One thing at a time. */
+export type Question =
+    | { kind: 'newFolder' }
+    | { kind: 'rename'; entry: Entry }
+    | { kind: 'trash'; folder: string; names: string[] }
+    /** `reason`, if it is because the trash could not be used. */
+    | { kind: 'forever'; folder: string; names: string[]; titles?: string[]; reason?: ApiError }
+    | { kind: 'taken'; folder: string; names: string[]; answer: (existing: Existing) => void }
+    | { kind: 'close' };
+
+export type Section = 'files' | 'transfers' | 'backups' | 'trash';
+
 interface State {
+    section: Section;
     /** Null until they are read. */
     sites: Site[] | null;
     site: Site | null;
@@ -27,11 +50,19 @@ interface State {
     forward: string[];
     /** By path. */
     folders: Record<string, FolderState>;
-    /** Name of the selected entry in the open folder. */
-    selected: string | null;
+    /** Names of the selected entries in the open folder. */
+    selected: ReadonlySet<string>;
+    /** The one where the keyboard is. */
+    current: string | null;
+    trash: { content?: Trash; loading: boolean; error?: ApiError };
+    question: Question | null;
+    /** Folder that would receive the files being dragged over the window. */
+    dropping: string | null;
     /** The form of a site: a new one, or the one to edit. */
     form: { site: Site | null } | null;
 }
+
+const only = (name?: string | null) => ({ selected: new Set(name ? [name] : []), current: name ?? null });
 
 const NO_CONNECTION = {
     problem: null,
@@ -42,10 +73,14 @@ const NO_CONNECTION = {
     back: [],
     forward: [],
     folders: {},
-    selected: null,
+    ...only(),
+    trash: { loading: false },
+    question: null,
+    dropping: null,
 };
 
 export const useStore = create<State>(() => ({
+    section: 'files',
     sites: null,
     site: null,
     status: 'connecting',
@@ -107,9 +142,17 @@ function enter({ site, home, password_lost }: Connected) {
     void loadFolder(home);
 }
 
-export async function loadFolder(path: string) {
+/** Folders that changed while the server was being asked for them. */
+const outdated = new Set<string>();
+
+/** `changed`, if what is already on its way may be old. */
+export async function loadFolder(path: string, changed = false) {
     const { site, folders } = get();
-    if (!site || folders[path]?.loading) return;
+    if (!site) return;
+    if (folders[path]?.loading) {
+        if (changed) outdated.add(path);
+        return;
+    }
     const update = (state: FolderState) => set(({ folders }) => ({ folders: { ...folders, [path]: state } }));
     const known = folders[path]?.folder;
     // The last error stays too, or it would blink with each attempt.
@@ -132,10 +175,25 @@ export async function loadFolder(path: string) {
             set({ offline: error.code !== 'refused' });
         }
     }
+    if (outdated.delete(path)) await loadFolder(path);
 }
 
-function show(path: string, history: Pick<State, 'back' | 'forward'>, selected: string | null = null) {
-    set({ path, selected, ...history });
+export async function loadTrash() {
+    const { site, trash } = get();
+    if (!site) return;
+    set({ trash: { ...trash, loading: true } });
+    try {
+        const content = await api.files.listTrash(site.id!);
+        if (get().site === site) set({ trash: { content, loading: false } });
+    } catch (error) {
+        if (get().site === site) set({ trash: { ...get().trash, loading: false, error: toApiError(error) } });
+    }
+}
+
+export const select = (name: string | null) => set(only(name));
+
+function show(path: string, history: Pick<State, 'back' | 'forward'>, selected?: string) {
+    set({ path, ...only(selected), ...history });
     void loadFolder(path);
 }
 

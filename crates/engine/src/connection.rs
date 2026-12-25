@@ -1,5 +1,7 @@
+use std::collections::HashSet;
 use std::future::Future;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use rustls::version::{TLS12, TLS13};
@@ -7,17 +9,18 @@ use rustls::{ClientConfig, SupportedProtocolVersion};
 use suppaftp::Status;
 use suppaftp::tokio::{AsyncRustlsConnector, AsyncRustlsFtpStream};
 use suppaftp::types::FileType;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
+use tokio::io::AsyncReadExt;
 use tokio_rustls::TlsConnector;
 
 use crate::certificate::CertificateCheck;
 use crate::encoding::NameEncoding;
 use crate::listing::TimeOffset;
-use crate::{Error, Fingerprint, Kind, Listing, Result};
+use crate::names::{join, split};
+use crate::{Entry, Error, Fingerprint, Kind, Listing, Result};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long the server may stay silent before the connection counts as lost.
-const SILENCE: Duration = Duration::from_secs(15);
+pub(crate) const SILENCE: Duration = Duration::from_secs(15);
 /// Links of one folder that are followed to know where they lead.
 const LINKS: usize = 30;
 
@@ -35,11 +38,13 @@ pub struct Server {
 
 /// One session with a server. It does one thing at a time.
 pub struct Connection {
-    ftp: AsyncRustlsFtpStream,
+    pub(crate) ftp: AsyncRustlsFtpStream,
     /// Found out with the first recent file.
     time_offset: Option<TimeOffset>,
     /// How long the last short command took.
     latency: Duration,
+    /// The trash is there, and closed to browsers.
+    pub(crate) trash_ready: bool,
 }
 
 impl Connection {
@@ -88,11 +93,13 @@ impl Connection {
         ftp.set_passive_nat_workaround(true);
         ftp.set_encoding(NameEncoding).await;
         ftp.login(&server.user, &server.password).await.map_err(|e| match e.into() {
+            // ProFTPD says it with the same number as a wrong password.
+            Error::Refused(reason) if says_too_many(&reason) => Error::TooMany(reason),
             Error::Refused(reason) => Error::Login(reason),
             other => other,
         })?;
         ftp.transfer_type(FileType::Binary).await?;
-        Ok(Self { ftp, time_offset: None, latency: Duration::ZERO })
+        Ok(Self { ftp, time_offset: None, latency: Duration::ZERO, trash_ready: false })
     }
 
     /// The folder the server puts us in.
@@ -127,6 +134,43 @@ impl Connection {
         listing.shift(self.time_offset(&listing).await?);
         self.follow_links(path, &mut listing).await?;
         Ok(listing)
+    }
+
+    /// Like `list`, to do something with these names. If they are links to files, their permissions are those of the
+    /// file they lead to. If the server does not show everything, it is asked for them one by one.
+    pub async fn list_for(&mut self, path: &str, names: &[&str]) -> Result<Listing> {
+        let mut listing = self.list(path).await?;
+        for entry in &mut listing.entries {
+            if let Kind::Link { target, to_folder: false } = &entry.kind
+                && names.contains(&entry.name.as_str())
+            {
+                let target = if target.starts_with('/') { target.clone() } else { join(path, target) };
+                let found = self.find(&target).await?.filter(|found| found.kind == Kind::File);
+                entry.permissions = found.and_then(|found| found.permissions);
+            }
+        }
+        if !listing.truncated && listing.unreadable == 0 {
+            return Ok(listing);
+        }
+        let known: HashSet<_> = listing.entries.iter().map(|entry| entry.name.clone()).collect();
+        for &name in names.iter().filter(|&&name| !known.contains(name)) {
+            let path = join(path, name);
+            let (kind, size) = match self.size(&path).await? {
+                Some(size) => (Kind::File, size),
+                None if self.enter(&path).await? => (Kind::Folder, 0),
+                None => continue,
+            };
+            let modified = SystemTime::UNIX_EPOCH;
+            listing.entries.push(Entry { name: name.into(), kind, size, modified, permissions: None });
+        }
+        Ok(listing)
+    }
+
+    /// What the folder it is in says about something.
+    async fn find(&mut self, path: &str) -> Result<Option<Entry>> {
+        let (folder, name) = split(path);
+        let listing = known(self.list(folder).await)?.unwrap_or_default();
+        Ok(listing.entries.into_iter().find(|entry| entry.name == name))
     }
 
     async fn list_lines(&mut self, command: &str) -> Result<Vec<String>> {
@@ -178,11 +222,7 @@ impl Connection {
     /// A link does not say whether it leads to a folder: the only way to know is to try to enter.
     async fn follow_links(&mut self, path: &str, listing: &mut Listing) -> Result<()> {
         for entry in listing.entries.iter_mut().filter(|e| matches!(e.kind, Kind::Link { .. })).take(LINKS) {
-            let entered = match in_time(self.ftp.cwd(join(path, &entry.name))).await {
-                Ok(()) => true,
-                Err(Error::Refused(_)) => false,
-                Err(e) => return Err(e),
-            };
+            let entered = self.enter(&join(path, &entry.name)).await?;
             if let Kind::Link { to_folder, .. } = &mut entry.kind {
                 *to_folder = entered;
             }
@@ -190,25 +230,119 @@ impl Connection {
         Ok(())
     }
 
-    /// Returns the bytes received, once the server confirms it sent the whole file.
-    pub async fn download(&mut self, path: &str, to: &mut (impl AsyncWrite + Unpin)) -> Result<u64> {
-        let mut data = self.ftp.retr_as_stream(path).await?;
-        let copied = tokio::io::copy(&mut data, to).await;
-        // The reply is read even if copying failed: otherwise it would answer the next command.
-        let confirmed = data.finish().await;
-        let bytes = copied?;
-        confirmed?;
-        Ok(bytes)
+    /// Whether the folder exists and can be entered.
+    pub async fn enter(&mut self, path: &str) -> Result<bool> {
+        known(in_time(self.ftp.cwd(path)).await).map(|entered| entered.is_some())
     }
 
-    /// Returns the bytes sent, once the server confirms it received them.
-    pub async fn upload(&mut self, path: &str, from: &mut (impl AsyncRead + Unpin)) -> Result<u64> {
-        let mut data = self.ftp.put_with_stream(path).await?;
-        let copied = tokio::io::copy(from, &mut data).await;
-        let confirmed = data.finish().await;
-        let bytes = copied?;
-        confirmed?;
-        Ok(bytes)
+    /// None if there is no such file, or if the server does not say sizes.
+    pub async fn size(&mut self, path: &str) -> Result<Option<u64>> {
+        known(in_time(self.ftp.size(path)).await).map(|size| size.map(|size| size as u64))
+    }
+
+    pub async fn exists(&mut self, path: &str) -> Result<bool> {
+        Ok(self.size(path).await?.is_some() || self.enter(path).await?)
+    }
+
+    /// What identifies the content of a file: if it has not changed, neither has the file. None if the server does
+    /// not say it.
+    pub async fn version(&mut self, path: &str) -> Result<Option<String>> {
+        let Some(size) = self.size(path).await? else { return Ok(None) };
+        Ok(known(in_time(self.ftp.mdtm(path)).await)?.map(|modified| format!("{size} {modified}")))
+    }
+
+    pub async fn make_folder(&mut self, path: &str) -> Result<()> {
+        in_time(self.ftp.mkdir(path)).await
+    }
+
+    /// Makes the folder and those above it, if they are missing.
+    pub async fn make_all_folders(&mut self, path: &str) -> Result<()> {
+        let mut missing = Vec::new();
+        let mut folder = path;
+        while folder.len() > 1 && !self.enter(folder).await? {
+            missing.push(folder);
+            folder = split(folder).0;
+        }
+        for folder in missing.into_iter().rev() {
+            self.make_folder(folder).await?;
+        }
+        Ok(())
+    }
+
+    /// Careful: it deletes what already has the name `to`.
+    pub async fn rename(&mut self, from: &str, to: &str) -> Result<()> {
+        in_time(self.ftp.rename(from, to)).await
+    }
+
+    /// Also for links: it deletes the link, never where it leads.
+    pub async fn delete_file(&mut self, path: &str) -> Result<()> {
+        in_time(self.ftp.rm(path)).await
+    }
+
+    /// Only empty ones.
+    pub async fn delete_folder(&mut self, path: &str) -> Result<()> {
+        in_time(self.ftp.rmdir(path)).await
+    }
+
+    /// Deletes a folder with everything inside, or a file, and counts it in `deleted`. If it stops halfway, calling it
+    /// again goes on with what is left.
+    pub async fn delete_all(&mut self, path: &str, deleted: &AtomicU64) -> Result<()> {
+        let mut folders = Vec::new();
+        self.delete_or_open(path, &mut folders, deleted).await?;
+        // It may be a link that the server does not let delete: going in would empty the folder it leads to.
+        if !folders.is_empty() && self.find(path).await?.is_none_or(|entry| entry.kind != Kind::Folder) {
+            return Err(about(path, Error::Refused("it is not a folder".into())));
+        }
+        while let Some(folder) = folders.last().cloned() {
+            let (open, before) = (folders.len(), deleted.load(Ordering::Relaxed));
+            for entry in self.list(&folder).await?.entries {
+                let path = join(&folder, &entry.name);
+                if entry.kind == Kind::Folder {
+                    self.delete_or_open(&path, &mut folders, deleted).await?;
+                } else {
+                    self.delete_file(&path).await.map_err(|e| about(&path, e))?;
+                    deleted.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            if folders.len() > open {
+                continue;
+            }
+            // Some servers do not delete the folder one is in.
+            self.enter(split(&folder).0).await?;
+            match self.delete_folder(&folder).await {
+                Ok(()) => {
+                    deleted.fetch_add(1, Ordering::Relaxed);
+                    folders.pop();
+                }
+                // The list was cut: there are more files.
+                Err(Error::Refused(_)) if deleted.load(Ordering::Relaxed) > before => {}
+                Err(e) => return Err(about(&folder, e)),
+            }
+        }
+        Ok(())
+    }
+
+    /// Some servers show a link to a folder as if it were the folder, and going in would delete what is on the other
+    /// side. Deleting it as a file removes the link, and is refused if it is really a folder.
+    async fn delete_or_open(&mut self, path: &str, folders: &mut Vec<String>, deleted: &AtomicU64) -> Result<()> {
+        let refused = match self.delete_file(path).await {
+            Ok(()) => {
+                deleted.fetch_add(1, Ordering::Relaxed);
+                return Ok(());
+            }
+            Err(Error::Refused(reason)) => reason,
+            Err(e) => return Err(e),
+        };
+        if !self.enter(path).await? {
+            return Err(about(path, Error::Refused(refused)));
+        }
+        folders.push(path.to_string());
+        Ok(())
+    }
+
+    /// Servers without permissions are left as they are.
+    pub(crate) async fn set_permissions(&mut self, path: &str, mode: u32) -> Result<()> {
+        known(in_time(self.ftp.site(format!("CHMOD {mode:o} {path}"))).await).map(drop)
     }
 
     pub async fn close(mut self) -> Result<()> {
@@ -216,10 +350,27 @@ impl Connection {
     }
 }
 
-async fn in_time<T>(command: impl Future<Output = suppaftp::FtpResult<T>>) -> Result<T> {
-    Ok(tokio::time::timeout(SILENCE, command).await.map_err(|_| Error::Timeout)??)
+fn says_too_many(reply: &str) -> bool {
+    let reply = reply.to_ascii_lowercase();
+    ["too many", "maximum number", "maximum login", "maximum client"].iter().any(|text| reply.contains(text))
 }
 
-fn join(folder: &str, name: &str) -> String {
-    format!("{}/{name}", folder.trim_end_matches('/'))
+/// Among many files, the server's reply does not say which one it is about.
+fn about(path: &str, error: Error) -> Error {
+    match error {
+        Error::Refused(reason) => Error::Refused(format!("{path}: {reason}")),
+        other => other,
+    }
+}
+
+/// A refusal as an answer: there is no such thing.
+pub(crate) fn known<T>(result: Result<T>) -> Result<Option<T>> {
+    match result {
+        Err(Error::Refused(_)) => Ok(None),
+        result => result.map(Some),
+    }
+}
+
+pub(crate) async fn in_time<T>(command: impl Future<Output = suppaftp::FtpResult<T>>) -> Result<T> {
+    Ok(tokio::time::timeout(SILENCE, command).await.map_err(|_| Error::Timeout)??)
 }

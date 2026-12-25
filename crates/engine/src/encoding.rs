@@ -1,7 +1,7 @@
 use std::io;
 
 /// Where a byte that is not UTF-8 goes: this private character plus the byte itself.
-const RAW: u32 = 0xF700;
+pub(crate) const RAW: u32 = 0xF700;
 
 /// Names in UTF-8, as almost every server sends them. Old servers send some in other encodings: their odd bytes
 /// become private characters, so the same bytes go back when the file is opened. The interface decides how to show

@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
+import { api } from '@stowbay/api';
 import { Button } from '@stowbay/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@stowbay/ui/dropdown-menu';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@stowbay/ui/empty';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@stowbay/ui/resizable';
 import { cn } from 'cn';
@@ -7,12 +9,17 @@ import {
     ArrowLeft,
     ArrowRight,
     ChevronRight,
+    Files,
+    Folder,
+    FolderPlus,
     FolderUp,
     LoaderCircle,
     Plus,
     RefreshCw,
     TriangleAlert,
+    Upload,
 } from 'lucide-react';
+import { pickAndUpload, upload } from '@/files';
 import { displayName } from '@/lib/format';
 import { ancestors, baseName } from '@/lib/path';
 import { explain } from '@/lib/problems';
@@ -20,6 +27,8 @@ import { goBack, goForward, goUp, refresh, useStore, visit } from '@/store';
 import { ConnectionProblem } from './connection-problem';
 import { FileDetails } from './file-details';
 import { FileList } from './file-list';
+import { FilesMenu } from './files-menu';
+import { TransfersPanel } from './transfers-panel';
 
 const RETRY = 10_000;
 
@@ -65,7 +74,9 @@ function Browser() {
     const path = useStore((s) => s.path);
     const state = useStore((s) => s.folders[s.path]);
     const offline = useStore((s) => s.offline);
+    const dropping = useStore((s) => s.dropping);
     useNavigationKeys();
+    useFileDrop();
     // It comes back by itself when the server or the network do.
     useEffect(() => {
         if (!offline) return;
@@ -105,11 +116,16 @@ function Browser() {
         );
     } else if (folder) {
         content = (
-            <Empty>
-                <EmptyHeader>
-                    <EmptyTitle>Esta carpeta está vacía</EmptyTitle>
-                </EmptyHeader>
-            </Empty>
+            <FilesMenu>
+                <div className="flex flex-1">
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyTitle>Esta carpeta está vacía</EmptyTitle>
+                            <EmptyDescription>Arrastra aquí los archivos que quieras subir.</EmptyDescription>
+                        </EmptyHeader>
+                    </Empty>
+                </div>
+            </FilesMenu>
         );
     } else {
         content = <Working text="Abriendo la carpeta…" />;
@@ -134,9 +150,26 @@ function Browser() {
                 />
             )}
             <PasswordNotSaved />
-            <div key={path} className="flex min-h-0 flex-1">
+            <div
+                key={path}
+                data-folder={path}
+                className={cn(
+                    'relative flex min-h-0 flex-1',
+                    dropping === path &&
+                        'after:pointer-events-none after:absolute after:inset-1.5 after:rounded-xl after:bg-primary/5 after:ring-2 after:ring-primary'
+                )}
+            >
                 {content}
+                {dropping !== null && (
+                    <p
+                        role="status"
+                        className="pointer-events-none absolute inset-x-0 bottom-6 z-10 mx-auto w-fit max-w-4/5 truncate rounded-xl bg-primary px-3.5 py-2 font-medium text-primary-foreground"
+                    >
+                        Suelta para subir a {displayName(baseName(dropping)) || 'la carpeta principal'}
+                    </p>
+                )}
             </div>
+            <TransfersPanel />
         </div>
     );
 }
@@ -166,7 +199,7 @@ function Toolbar({ loading }: { loading: boolean }) {
     const canGoForward = useStore((s) => s.forward.length > 0);
     const steps = ancestors(path);
     return (
-        <div className="flex h-[53px] shrink-0 items-center gap-1 border-b px-3">
+        <div className="@container flex h-[53px] shrink-0 items-center gap-1 border-b px-3">
             <Button variant="ghost" size="icon" aria-label="Atrás" disabled={!canGoBack} onClick={goBack}>
                 <ArrowLeft />
             </Button>
@@ -200,8 +233,53 @@ function Toolbar({ loading }: { loading: boolean }) {
             <Button variant="ghost" size="icon" aria-label="Actualizar" onClick={refresh}>
                 <RefreshCw className={cn(loading && 'animate-spin')} />
             </Button>
+            <Button
+                variant="secondary"
+                aria-label="Nueva carpeta"
+                className="ml-1.5 @max-[620px]:size-8 @max-[620px]:px-0"
+                onClick={() => useStore.setState({ question: { kind: 'newFolder' } })}
+            >
+                <FolderPlus /> <span className="@max-[620px]:hidden">Nueva carpeta</span>
+            </Button>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button className="ml-1">
+                        <Upload /> Subir
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-40">
+                    <DropdownMenuItem onSelect={() => void pickAndUpload('files')}>
+                        <Files /> Archivos…
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => void pickAndUpload('folder')}>
+                        <Folder /> Una carpeta…
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
         </div>
     );
+}
+
+/** Files dragged from the system go to the folder under the cursor. */
+function useFileDrop() {
+    useEffect(() => {
+        const mark = (dropping: string | null) => {
+            if (useStore.getState().dropping !== dropping) useStore.setState({ dropping });
+        };
+        const stop = api.onFileDrop((event) => {
+            // With a question on screen, the files are not in reach.
+            if (!event || useStore.getState().question) return mark(null);
+            const target = document.elementFromPoint(event.x, event.y)?.closest<HTMLElement>('[data-folder]');
+            const folder = target?.dataset.folder ?? null;
+            if (event.type === 'over') return mark(folder);
+            mark(null);
+            if (folder) void upload(event.paths, folder);
+        });
+        return () => {
+            mark(null);
+            void stop.then((stop) => stop());
+        };
+    }, []);
 }
 
 function useNavigationKeys() {

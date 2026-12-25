@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 
-/// `user_version` says how many of these the database already has. To change it, add one; never edit an old one.
 const MIGRATIONS: &[&str] = &["
     CREATE TABLE sites (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,18 +45,7 @@ pub struct Sites(Mutex<Connection>);
 
 impl Sites {
     pub fn open(path: &Path) -> Result<Self> {
-        Self::migrate(Connection::open(path)?)
-    }
-
-    fn migrate(mut db: Connection) -> Result<Self> {
-        let done: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        for (version, migration) in (1i64..).zip(MIGRATIONS).skip(done as usize) {
-            let step = db.transaction()?;
-            step.execute_batch(migration)?;
-            step.pragma_update(None, "user_version", version)?;
-            step.commit()?;
-        }
-        Ok(Self(Mutex::new(db)))
+        Ok(Self(Mutex::new(stowbay_database::open(path, MIGRATIONS)?)))
     }
 
     fn db(&self) -> MutexGuard<'_, Connection> {
@@ -131,7 +119,7 @@ mod tests {
 
     #[test]
     fn saves_replaces_and_deletes() {
-        let sites = Sites::migrate(Connection::open_in_memory().unwrap()).unwrap();
+        let sites = Sites::open(Path::new(":memory:")).unwrap();
         let mut site = site();
         let id = sites.save(&site, None).unwrap().unwrap();
         site.id = Some(id);

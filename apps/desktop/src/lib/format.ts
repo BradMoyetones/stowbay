@@ -8,6 +8,22 @@ export function formatSize(bytes: number): string {
     return `${value.toLocaleString('es', { maximumFractionDigits: value < 10 ? 1 : 0 })} ${UNITS[unit]}`;
 }
 
+/** `194 de 312 KB`: both in the unit of the total. */
+export function formatProgress(done: number, total: number): string {
+    const [value, unit] = formatSize(total).split(' ');
+    const digits = value.includes(',') ? 1 : 0;
+    const part = Math.min(done, total) / 1024 ** UNITS.indexOf(unit);
+    return `${part.toLocaleString('es', { maximumFractionDigits: digits })} de ${value} ${unit}`;
+}
+
+export function formatTime(seconds: number): string {
+    if (seconds < 60) return count(Math.max(1, Math.round(seconds)), 'segundo', 'segundos');
+    if (seconds < 3600) return count(Math.round(seconds / 60), 'minuto', 'minutos');
+    return count(Math.round(seconds / 3600), 'hora', 'horas');
+}
+
+export const count = (n: number, one: string, many: string) => `${n.toLocaleString('es')} ${n === 1 ? one : many}`;
+
 const hour = new Intl.DateTimeFormat('es', { hour: 'numeric', minute: '2-digit' });
 const day = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', year: 'numeric' });
 
