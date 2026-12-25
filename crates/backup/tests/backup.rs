@@ -59,6 +59,13 @@ impl Lab {
         self.local.join("mitienda.com")
     }
 
+    /// How much there is of the biggest file that is arriving. There can be small ones that have just started.
+    fn halfway(&self) -> u64 {
+        let parts = fs::read_dir(self.folder().join("parts")).into_iter().flatten();
+        // Not from the folder: Windows does not keep that size up to date while the file is open.
+        parts.filter_map(|part| fs::metadata(part.ok()?.path()).ok()).map(|part| part.len()).max().unwrap_or(0)
+    }
+
     async fn until<T>(&self, what: &str, look: impl Fn(&[Report]) -> Option<T>) -> T {
         let start = Instant::now();
         loop {
@@ -243,7 +250,7 @@ async fn there_and_back_pureftpd() {
     there_and_back(2123).await;
 }
 
-/// The line breaks, the person stops it, the app closes: nothing is downloaded twice.
+/// The person stops it, the app closes, the line breaks: nothing is downloaded twice.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs the test servers"]
 async fn goes_on_where_it_was() {
@@ -260,16 +267,16 @@ async fn goes_on_where_it_was() {
     let lab = Lab::create(&local, &through, &remote);
 
     lab.backups.start(SITE, false).unwrap();
-    lab.progress("it did not start", |now| now.bytes_done > 8 << 20).await;
-    line.send(Line::Cut).unwrap();
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    lab.progress("it did not go on", |now| now.bytes_done > 20 << 20).await;
+    // Looking at the file: between two reports a fast computer has time to end it.
+    let start = Instant::now();
+    while lab.halfway() <= 8 << 20 {
+        assert!(start.elapsed() < Duration::from_secs(50), "it did not start");
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
     lab.backups.stop(SITE);
     let stopped = lab.end().await;
     assert_eq!((stopped.state, stopped.problem.clone()), (State::Stopped, None));
-    // Next to the big one there can be small ones that had just started.
-    let parts = fs::read_dir(lab.folder().join("parts")).unwrap();
-    let halfway = parts.map(|part| part.unwrap().metadata().unwrap().len()).max().unwrap();
+    let halfway = lab.halfway();
     assert!(halfway > 8 << 20, "what had arrived is lost");
     drop(lab);
 
@@ -277,6 +284,7 @@ async fn goes_on_where_it_was() {
     lab.backups.start(SITE, false).unwrap();
     let resumed = lab.progress("it did not start again", |now| now.bytes_done > 1 << 20).await;
     assert!(resumed.bytes_done >= halfway, "it started from the beginning: {resumed:?}");
+    line.send(Line::Cut).unwrap();
     let run = lab.end().await;
     assert_eq!((run.id, run.state, run.added), (stopped.id, State::Done, 61), "{run:?}");
     assert!(tree(&lab.folder().join("current")) == made, "the copy is not what there was");
