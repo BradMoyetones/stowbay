@@ -78,6 +78,10 @@ brings it. If there is none, it tells you.
 Closing the window leaves Stowbay next to the clock, so that the backups are made at their time. In **Ajustes**
 (Settings) you choose whether it stays there, whether it opens with your session, and what it tells you about.
 
+## Light or dark
+
+In **Ajustes → Apariencia** (Settings → Appearance), or from **Ctrl+K**: light, dark, or whatever your system uses.
+
 ## Updates
 
 New versions arrive on their own: Stowbay tells you, and you decide when. After updating, a tab like this one tells what

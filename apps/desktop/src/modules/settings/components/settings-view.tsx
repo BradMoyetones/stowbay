@@ -1,8 +1,9 @@
 import { useState, type ComponentType } from 'react';
-import { AppWindow, Bell, Info, Keyboard, type LucideIcon } from 'lucide-react';
+import { AppWindow, Bell, Info, Keyboard, Palette, type LucideIcon } from 'lucide-react';
 import { About } from '@/modules/updates/components/about';
 import { NavItem } from '@/shared/components/nav-item';
 import { ViewTitle } from '@/shared/components/view-title';
+import { Appearance } from './appearance';
 import { Background } from './background';
 import { Notices } from './notices';
 import { ShortcutList } from './shortcut-list';
@@ -16,6 +17,12 @@ interface Page {
 
 /** Each section of the settings: a new one is added here. */
 const PAGES: Page[] = [
+    {
+        name: 'Apariencia',
+        icon: Palette,
+        text: 'Con qué colores se ve Stowbay.',
+        content: Appearance,
+    },
     {
         name: 'Avisos',
         icon: Bell,

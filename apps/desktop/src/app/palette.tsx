@@ -18,8 +18,10 @@ import {
     Settings,
     Upload,
 } from 'lucide-react';
+import { useTheme } from 'next-themes';
 import { pickAndUpload } from '@/modules/files/actions';
 import { ask, refresh, setView, useFiles, visit } from '@/modules/files/store';
+import { THEMES } from '@/modules/settings/themes';
 import { SiteBadge } from '@/modules/sites/components/site-badge';
 import { connect, editSite, useSites } from '@/modules/sites/store';
 import { lookNow, openNotes } from '@/modules/updates/store';
@@ -94,7 +96,8 @@ function Results({ choose }: { choose: (run: () => void) => void }) {
     const [query, setQuery] = useState('');
     // As they were when it opened.
     const [files] = useState(seenFiles);
-    const [groups] = useState(commands);
+    const { theme, setTheme } = useTheme();
+    const [groups] = useState(() => [...commands(), themes(theme, setTheme)]);
     const found = useMemo(
         () =>
             query.trim()
@@ -158,6 +161,18 @@ const toItem = ({ name, folder, entry }: Found): Item => ({
     detail: displayName(folder),
     run: () => (entry.folder ? visit(join(folder, name)) : visit(folder, name)),
 });
+
+const themes = (now: string | undefined, change: (theme: string) => void): [title: string, items: Item[]] => [
+    'Tema',
+    THEMES.map(({ value, name, icon: Icon }) => ({
+        id: `theme:${value}`,
+        icon: <Icon />,
+        name,
+        about: 'cambiar tema modo colores apariencia',
+        detail: value === now ? 'El de ahora' : undefined,
+        run: () => change(value),
+    })),
+];
 
 /** What can be done now, by groups. */
 function commands(): [title: string, items: Item[]][] {
@@ -237,7 +252,7 @@ function commands(): [title: string, items: Item[]][] {
                     id: 'section:settings',
                     icon: <Settings />,
                     name: 'Ajustes',
-                    about: 'ir a avisos atajos segundo plano acerca de',
+                    about: 'ir a apariencia tema avisos atajos segundo plano acerca de',
                     shortcut: 'settings',
                     run: () => goTo('settings'),
                 },

@@ -61,7 +61,9 @@
     --radius-2xl: calc(var(--radius) + 6px);
 }
 
-:root {
+/* `light` is for a piece that is always light, also inside of what is dark. */
+:root,
+.light {
     --background: oklch(1 0 0);
     --foreground: oklch(0.2071 0.0076 248.19);
     --card: oklch(0.9749 0.0025 228.78);
