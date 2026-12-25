@@ -1,13 +1,11 @@
 // Prevents an extra console window on Windows in release. DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app;
 mod commands;
-mod editor;
 mod error;
-mod files;
 mod passwords;
 mod sites;
-mod transfers;
 
 use std::sync::Arc;
 
@@ -15,6 +13,9 @@ use stowbay_history::History;
 use stowbay_queue::Queue;
 use tauri::webview::PageLoadEvent;
 use tauri::{Emitter, Manager};
+
+use app::App;
+use sites::Sites;
 
 fn main() {
     tauri::Builder::default()
@@ -42,42 +43,42 @@ fn main() {
                 &folder.join("queue.db"),
                 tauri::async_runtime::handle().inner().clone(),
                 history.clone(),
-                move |site| asking.state::<commands::App>().server(site).map_err(|e| e.problem()),
+                move |site| asking.state::<App>().server(site).map_err(|e| e.problem()),
                 move |report| {
                     let _ = telling.emit("queue", report);
                 },
             )?;
-            app.manage(commands::App::new(sites::Sites::open(&folder.join("stowbay.db"))?, queue, history));
+            app.manage(App::new(Sites::open(&folder.join("stowbay.db"))?, queue, history));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::list_sites,
-            commands::save_site,
-            commands::delete_site,
-            commands::connect,
-            commands::list_folder,
-            files::upload,
-            files::download,
-            files::trash,
-            files::list_trash,
-            files::restore,
-            files::delete_forever,
-            files::rename,
-            files::make_folder,
-            files::reveal,
-            editor::open_file,
-            editor::check_file,
-            editor::save_file,
-            editor::make_file,
-            editor::list_versions,
-            editor::read_version,
-            editor::restore_version,
-            transfers::list_transfers,
-            transfers::pause_transfers,
-            transfers::resume_transfers,
-            transfers::retry_transfer,
-            transfers::remove_transfers,
-            transfers::list_failures,
+            commands::sites::list_sites,
+            commands::sites::save_site,
+            commands::sites::delete_site,
+            commands::sites::connect,
+            commands::files::list_folder,
+            commands::files::upload,
+            commands::files::download,
+            commands::files::rename,
+            commands::files::make_folder,
+            commands::files::make_file,
+            commands::trash::trash,
+            commands::trash::list_trash,
+            commands::trash::restore,
+            commands::trash::delete_forever,
+            commands::editor::open_file,
+            commands::editor::check_file,
+            commands::editor::save_file,
+            commands::versions::list_versions,
+            commands::versions::read_version,
+            commands::versions::restore_version,
+            commands::transfers::list_transfers,
+            commands::transfers::pause_transfers,
+            commands::transfers::resume_transfers,
+            commands::transfers::retry_transfer,
+            commands::transfers::remove_transfers,
+            commands::transfers::list_failures,
+            commands::transfers::reveal,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Stowbay");

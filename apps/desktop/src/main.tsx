@@ -1,10 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from 'next-themes';
-import { App } from '@/app';
-import { ErrorBoundary } from '@/components/error-boundary';
-import { start } from '@/store';
-import { watchTransfers } from '@/transfers';
+import { App } from '@/app/app';
+import { start } from '@/modules/sites/store';
+import { watchTransfers } from '@/modules/transfers/store';
+import { ErrorBoundary } from '@/shared/components/error-boundary';
 import './index.css';
 
 // theme-init.js already does what this script does. As a data block, React does not complain about it.
