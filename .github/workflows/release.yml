@@ -2,18 +2,25 @@ name: Release
 
 # 1. Checks  2. Draft  3. Each platform uploads its files to the draft
 # 4. The draft is published only if EVERY platform succeeded.
-# A manual run is a rehearsal: it leaves the draft with the installers, unpublished.
+# A manual run leaves the draft with the installers, unpublished, to try them. Another one with `publish` makes that
+# same draft public, without building anything again.
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the draft that is already built
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   checks:
+    if: ${{ !inputs.publish }}
     uses: ./.github/workflows/ci.yml
 
   draft:
@@ -43,9 +50,9 @@ jobs:
 
           # A rerun reuses the draft; a published release is never touched.
           RELEASE="$(find_release)"
+          # latest.md starts with a YAML block for the app, not for the release page.
+          awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {fm=0; next} !fm' apps/desktop/releases/latest.md > notes.md
           if [ -z "$RELEASE" ]; then
-            # latest.md starts with a YAML block for the app, not for the release page.
-            awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {fm=0; next} !fm' apps/desktop/releases/latest.md > notes.md
             # Use the returned id: the release list takes a few seconds to include the new draft.
             ID="$(gh api "repos/$GH_REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
               -f name="Stowbay $TAG" -F draft=true -F body=@notes.md --jq .id)"
@@ -55,6 +62,8 @@ jobs:
             echo "::error::There is no draft for $TAG (is it already published?)"
             exit 1
           fi
+          # The tag is made when it is published, on the commit that is built now.
+          gh api -X PATCH "repos/$GH_REPO/releases/${RELEASE% *}" -f target_commitish="$GITHUB_SHA" -F body=@notes.md --silent
 
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "release-id=${RELEASE% *}" >> "$GITHUB_OUTPUT"
@@ -117,19 +126,26 @@ jobs:
 
   publish:
     name: Publish
-    needs: [draft, build]
-    if: github.ref_type == 'tag'
+    needs: build
+    if: ${{ !cancelled() && (inputs.publish || (github.ref_type == 'tag' && needs.build.result == 'success')) }}
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ needs.draft.outputs.tag }}
     steps:
       - uses: actions/checkout@v6
 
       - name: Add the release notes to the updater manifest
         run: |
+          TAG="v$(node -p "require('./apps/desktop/package.json').version")"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ]; then
+            echo "::error::There is no draft for $TAG (is it already published?)"
+            exit 1
+          fi
           gh release download "$TAG" -p latest.json
+          # Without one of them, whoever has that system would not get the update.
+          jq -e '.platforms | has("windows-x86_64") and has("linux-x86_64") and has("darwin-x86_64") and has("darwin-aarch64")' latest.json
           jq --rawfile notes apps/desktop/releases/latest.md '.notes = $notes' latest.json > tmp.json
           mv tmp.json latest.json
           gh release upload "$TAG" latest.json --clobber
