@@ -16,6 +16,7 @@ rustls-platform-verifier = "0.7"
 suppaftp = { version = "13.1", features = ["tokio-rustls-ring"] }
 # The same one suppaftp uses for dates.
 jiff = { version = "1", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 
 [dev-dependencies]

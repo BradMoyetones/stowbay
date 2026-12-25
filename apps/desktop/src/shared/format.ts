@@ -1,4 +1,4 @@
-import { baseName } from './path';
+import { baseName } from './path.ts';
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
@@ -55,6 +55,9 @@ export function formatTimeOfDay(seconds: number): string {
     const time = hour.format(date);
     return `${today ? '' : `el ${shortDay.format(date)} `}${time.startsWith('1:') ? 'a la' : 'a las'} ${time}`;
 }
+
+/** The hour of a schedule. `minute` is of the day. */
+export const formatHour = (minute: number) => hour.format(new Date(2000, 0, 1, 0, minute));
 
 export const formatPermissions = (mode: number) => mode.toString(8).padStart(3, '0');
 

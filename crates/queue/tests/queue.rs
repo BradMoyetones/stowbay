@@ -10,9 +10,9 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use stowbay_engine::names::join;
-use stowbay_engine::{Connection, Listing, Server};
+use stowbay_engine::{Connection, Listing, Problem, Server};
 use stowbay_history::{History, Place};
-use stowbay_queue::{Existing, Problem, Queue, Root, State, Transfer};
+use stowbay_queue::{Existing, Queue, Restored, Root, State, Transfer};
 use tokio::runtime::Handle;
 
 const SITE: i64 = 7;
@@ -378,4 +378,40 @@ async fn failures_are_told_and_tried_again() {
     let finished = until(&queue, "it did not try again", |t| t.state == State::Done && t.failed == 0).await;
     assert_eq!(finished.files_done, 2);
     assert_eq!(read(&mut connection, &join(&remote, "a.txt")).await.unwrap(), b"again");
+}
+
+/// Files of a backup go back to folders that are not there any more, all at the same time.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the test servers"]
+async fn restoring_makes_the_folders_again() {
+    for port in [2121, 2122, 2123] {
+        let server = trusted_server(port).await;
+        let mut connection = Connection::open(&server).await.unwrap();
+        let (local, remote) = workplace(&mut connection, "restore").await;
+        write(&mut connection, &join(&remote, "here.php"), b"broken").await;
+        let (queue, _) = open(&local.join("queue.db"), &server);
+        let room = local.join("room");
+        fs::create_dir(&room).unwrap();
+        let names = ["here.php", "a b/one.php", "a b/two.php", "a b/deep/er/three.php", "a b/deep/er/four.php"];
+        let files = names.iter().enumerate().map(|(i, name)| {
+            let source = room.join(i.to_string());
+            fs::write(&source, name).unwrap();
+            Restored { source, target: join(&remote, name), mode: Some(0o600) }
+        });
+        queue.restore(SITE, &server, &remote, files.collect()).unwrap().unwrap();
+        assert!(queue.needs(&room).unwrap() && !queue.needs(&local.join("roo")).unwrap());
+        let up = done(&queue).await;
+        assert_eq!((up.files_done, up.failed), (5, 0), "{port}: {:?}", queue.failures(up.id, 9));
+        for name in names {
+            assert_eq!(read(&mut connection, &join(&remote, name)).await.unwrap(), name.as_bytes());
+        }
+        let listing = connection.list(&remote).await.unwrap();
+        let here = listing.entries.iter().find(|entry| entry.name == "here.php").unwrap();
+        assert_eq!(here.permissions, Some(0o600));
+        assert!(!queue.needs(&room).unwrap(), "what was uploaded is not needed any more");
+        let history = History::open(&history_of(&local.join("queue.db"))).unwrap();
+        let place = Place { site: SITE, server: &server.address(), path: &join(&remote, "here.php") };
+        assert_eq!(history.versions(&place).unwrap().len(), 1, "what was replaced is lost");
+        connection.delete_all(&remote, &Default::default()).await.unwrap();
+    }
 }

@@ -17,8 +17,8 @@ export function RemoveSite({ site, close }: { site: Site; close: () => void }) {
             <DialogHeader>
                 <DialogTitle>¿Quitar {site.name} de Stowbay?</DialogTitle>
                 <DialogDescription>
-                    Se borran de este equipo sus datos, su contraseña y las versiones guardadas de sus archivos. En el
-                    servidor no se toca nada.
+                    Se borran de este equipo sus datos, su contraseña y las versiones guardadas de sus archivos. Sus
+                    copias de seguridad se quedan en su carpeta, y en el servidor no se toca nada.
                     {lost > 0 && ` Vas a perder lo que no has guardado en ${count(lost, 'archivo', 'archivos')}.`}
                 </DialogDescription>
             </DialogHeader>

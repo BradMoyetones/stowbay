@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use stowbay_engine::names::join;
-use stowbay_engine::{Entry, Kind as EntryKind, Listing, Server, path_before_trash};
+use stowbay_engine::{Entry, Kind as EntryKind, Listing, Problem, Server, path_before_trash};
 use stowbay_history::History;
 use tokio::runtime::Handle;
 use tokio::task::spawn_blocking;
@@ -30,26 +30,6 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
-
-/// Why something did not work: a code, for the interface to write its message, and what the server or the system said.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Problem {
-    pub code: String,
-    pub detail: String,
-}
-
-impl Problem {
-    pub fn new(code: &str) -> Self {
-        Self { code: code.into(), detail: String::new() }
-    }
-}
-
-impl From<&stowbay_engine::Error> for Problem {
-    fn from(e: &stowbay_engine::Error) -> Self {
-        let (code, detail) = e.parts();
-        Self { code: code.into(), detail }
-    }
-}
 
 /// A transfer as the person sees it.
 #[derive(Clone, Debug, Serialize)]
@@ -83,6 +63,14 @@ pub struct Active {
     pub target: String,
     pub size: u64,
     pub done: u64,
+}
+
+/// A file of a backup, that goes back to its place.
+pub struct Restored {
+    pub source: PathBuf,
+    pub target: String,
+    /// The permissions it had.
+    pub mode: Option<u32>,
 }
 
 /// Something chosen on the server.
@@ -131,6 +119,25 @@ impl Queue {
         let plan = spawn_blocking(move || plan::upload(paths, &folder, &listing, existing, true));
         let content = plan.await.map_err(std::io::Error::other)?;
         self.add(site, server, Kind::Upload, to, existing, content)
+    }
+
+    /// Uploads files to where they were, inside `folder`. What they replace goes to the history. Returns None if there
+    /// are none.
+    pub fn restore(&self, site: i64, server: &Server, folder: &str, files: Vec<Restored>) -> Result<Option<i64>> {
+        let item = |file: Restored| {
+            let size = std::fs::metadata(&file.source)?.len();
+            let source = file.source.into_os_string().into_string();
+            let source = source.map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidFilename))?;
+            Ok(NewItem { source, target: file.target, size, mode: file.mode, ..NewItem::default() })
+        };
+        let items = files.into_iter().map(item).collect::<std::io::Result<_>>()?;
+        self.add(site, server, Kind::Upload, folder, Existing::Replace, Content { items, skipped: 0 })
+    }
+
+    /// Whether something that is still to be uploaded, or that failed and can be tried again, is in this folder of this
+    /// computer.
+    pub fn needs(&self, folder: &Path) -> Result<bool> {
+        Ok(self.0.lock().store.has_source_in(&format!("{}{}", folder.display(), std::path::MAIN_SEPARATOR))?)
     }
 
     /// Downloads things from the folder `from` to one of this computer.

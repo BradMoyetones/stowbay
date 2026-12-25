@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
-use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, OptionalExtension, Result, Row, params};
 
-use crate::Problem;
+use stowbay_database::words;
+use stowbay_engine::Problem;
 
 const MIGRATIONS: &[&str] = &["
     CREATE TABLE transfers (
@@ -47,29 +47,6 @@ const MIGRATIONS: &[&str] = &["
     CREATE INDEX started ON items (target) WHERE version IS NOT NULL;
     CREATE INDEX halfway ON items (transfer) WHERE sent > 0;
 "];
-
-/// An enum that is the same word in the database and in the interface.
-macro_rules! words {
-    ($(#[$about:meta])* $name:ident { $($(#[$meaning:meta])* $variant:ident = $word:literal,)* }) => {
-        $(#[$about])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-        pub enum $name {
-            $($(#[$meaning])* #[serde(rename = $word)] $variant,)*
-        }
-
-        impl ToSql for $name {
-            fn to_sql(&self) -> Result<ToSqlOutput<'_>> {
-                Ok(match self { $(Self::$variant => $word,)* }.into())
-            }
-        }
-
-        impl FromSql for $name {
-            fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-                match value.as_str()? { $($word => Ok(Self::$variant),)* _ => Err(FromSqlError::InvalidType) }
-            }
-        }
-    };
-}
 
 words! { Kind { Upload = "upload", Download = "download", Delete = "delete", } }
 
@@ -361,6 +338,11 @@ impl Store {
             )?
             .query_row(params![site, most as i64], |row| row.get::<_, i64>(0))
             .map(|count| count as usize)
+    }
+
+    pub fn has_source_in(&self, start: &str) -> Result<bool> {
+        let query = "SELECT EXISTS (SELECT 1 FROM items WHERE substr(source, 1, length(?1)) = ?1)";
+        self.0.query_row(query, [start], |row| row.get(0))
     }
 
     /// The ones the person sees, the oldest first.

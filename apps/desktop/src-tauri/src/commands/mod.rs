@@ -1,8 +1,10 @@
 //! What the interface can ask for, by area.
 
+pub mod backups;
 pub mod editor;
 pub mod files;
 pub mod sites;
+pub mod system;
 pub mod transfers;
 pub mod trash;
 pub mod versions;

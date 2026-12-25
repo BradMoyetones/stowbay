@@ -17,17 +17,18 @@ Tauri, React and Rust.
 | `crates/queue`    | Transfers and deletions, that go on after closing the app |
 | `crates/editor`   | Opening and saving text without stepping on anybody       |
 | `crates/history`  | The versions of what is replaced                          |
+| `crates/backup`   | Copies of a whole site, on their own, and restoring them  |
 | `crates/database` | Opens and updates the SQLite files                        |
 | `packages/ui`     | Design tokens and shadcn/ui components                    |
 | `packages/api`    | The only door between the interface and Tauri             |
 
 Inside the interface, `apps/desktop/src`:
 
-| Folder    | What it is                                                                                                |
-| --------- | --------------------------------------------------------------------------------------------------------- |
-| `app`     | The window: its bar, its sides and what is on screen                                                      |
-| `modules` | One folder per area (`sites`, `files`, `trash`, `editor`, `transfers`), with its state and its components |
-| `shared`  | What any area can use: pieces of interface, formats, shortcuts. It knows nothing about the modules        |
+| Folder    | What it is                                                                                                                       |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `app`     | The window: its bar, its sides and what is on screen                                                                             |
+| `modules` | One folder per area (`sites`, `files`, `trash`, `editor`, `transfers`, `backups`, `settings`), with its state and its components |
+| `shared`  | What any area can use: pieces of interface, formats, shortcuts. It knows nothing about the modules                               |
 
 Each area is the only one that changes its state, and its components only show it. `structure.test.ts` checks it.
 
@@ -40,11 +41,11 @@ pnpm install
 pnpm tauri
 ```
 
-The engine, the editor and the queue are tested against vsftpd, ProFTPD and Pure-FTPd, in Docker:
+The engine, the editor, the queue and the backups are tested against vsftpd, ProFTPD and Pure-FTPd, in Docker:
 
 ```sh
 docker compose -f crates/engine/tests/servers/compose.yaml up -d --build --wait
-cargo test -p stowbay-engine -p stowbay-editor -p stowbay-queue -- --include-ignored
+cargo test -p stowbay-engine -p stowbay-editor -p stowbay-queue -p stowbay-backup -- --include-ignored
 ```
 
 `pnpm check` runs everything CI does.

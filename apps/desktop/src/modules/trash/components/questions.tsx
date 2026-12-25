@@ -17,7 +17,7 @@ function Ask({ question }: { question: TrashQuestion }) {
                 text="Lo podrás restaurar cuando quieras."
                 names={names}
             >
-                <Answer autoFocus onClick={() => void moveToTrash(folder, names)}>
+                <Answer variant="destructive" autoFocus onClick={() => void moveToTrash(folder, names)}>
                     Mover a la papelera
                 </Answer>
             </Confirm>

@@ -1,5 +1,5 @@
 use serde::Serialize;
-use stowbay_queue::Problem;
+use stowbay_engine::Problem;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -30,6 +30,12 @@ pub enum Error {
     #[error(transparent)]
     History(#[from] stowbay_history::Error),
 
+    #[error(transparent)]
+    Backup(#[from] stowbay_backup::Error),
+
+    #[error("the settings could not be saved: {0}")]
+    Settings(std::io::Error),
+
     /// It was cleaned while the person was looking at the list.
     #[error("the version is not there any more")]
     NoVersion,
@@ -59,6 +65,9 @@ impl Error {
             Self::Editor(stowbay_editor::Error::NotText) => ("notText", String::new()),
             Self::Editor(stowbay_editor::Error::TooBig) => ("tooBig", String::new()),
             Self::Editor(stowbay_editor::Error::NoSuchCharacter(c)) => ("noSuchCharacter", c.to_string()),
+            Self::Backup(stowbay_backup::Error::Problem(problem)) => return problem.clone(),
+            Self::Backup(stowbay_backup::Error::Database(e)) => ("database", e.to_string()),
+            Self::Backup(stowbay_backup::Error::Io(e)) | Self::Settings(e) => ("io", e.to_string()),
             Self::NoVersion => ("noVersion", String::new()),
             Self::NoSite => ("noSite", String::new()),
             Self::Taken => ("taken", String::new()),

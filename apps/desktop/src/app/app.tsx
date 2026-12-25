@@ -1,6 +1,8 @@
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@stowbay/ui/resizable';
 import { Toaster } from '@stowbay/ui/sonner';
 import { useTheme } from 'next-themes';
+import { BackupsView } from '@/modules/backups/components/backups-view';
+import { BackupsQuestions } from '@/modules/backups/components/questions';
 import { Editor } from '@/modules/editor/components/editor';
 import { EditorQuestions } from '@/modules/editor/components/questions';
 import { useEditor } from '@/modules/editor/store';
@@ -8,14 +10,14 @@ import { check } from '@/modules/editor/sync';
 import { FilesView } from '@/modules/files/components/files-view';
 import { FilesQuestions } from '@/modules/files/components/questions';
 import { refresh } from '@/modules/files/store';
+import { SettingsView } from '@/modules/settings/components/settings-view';
 import { SiteDialog } from '@/modules/sites/components/site-dialog';
 import { PANEL_ROWS } from '@/modules/transfers/components/transfers-panel';
 import { TransfersView } from '@/modules/transfers/components/transfers-view';
 import { isPending, useTransfers } from '@/modules/transfers/store';
 import { TrashQuestions } from '@/modules/trash/components/questions';
 import { TrashView } from '@/modules/trash/components/trash-view';
-import { Message } from '@/shared/components/message';
-import { useNavigation } from '@/shared/navigation';
+import { goTo, useNavigation } from '@/shared/navigation';
 import { useShortcuts } from '@/shared/shortcuts';
 import { CloseApp } from './close-app';
 import { Sidebar } from './sidebar';
@@ -31,7 +33,10 @@ export function App() {
     // Above the transfers panel, with its rows, or above the status bar of the editor.
     const panel = section === 'files' && !doc && pending ? 55 + 32 * Math.min(pending, PANEL_ROWS) : 0;
     const bottom = 24 + (doc ? 37 : panel);
-    useShortcuts({ refresh: () => (doc ? void check(doc.id) : refresh()) });
+    useShortcuts({
+        refresh: () => (doc ? void check(doc.id) : refresh()),
+        settings: () => goTo('settings'),
+    });
 
     return (
         <div className="flex h-full flex-col">
@@ -47,9 +52,8 @@ export function App() {
                             {section === 'files' && (doc ? <Editor doc={doc} /> : <FilesView />)}
                             {section === 'transfers' && <TransfersView />}
                             {section === 'trash' && <TrashView />}
-                            {section === 'backups' && (
-                                <Message title="Todavía no hay copias" text="Aquí verás las copias de tus sitios." />
-                            )}
+                            {section === 'backups' && <BackupsView />}
+                            {section === 'settings' && <SettingsView />}
                         </main>
                     </div>
                 </ResizablePanel>
@@ -58,6 +62,7 @@ export function App() {
             <FilesQuestions />
             <TrashQuestions />
             <EditorQuestions />
+            <BackupsQuestions />
             <CloseApp />
             <Toaster theme={light ? 'light' : 'dark'} position="bottom-right" offset={{ bottom, right: 24 }} />
         </div>

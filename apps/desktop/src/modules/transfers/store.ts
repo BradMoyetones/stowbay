@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { create } from 'zustand';
 import { checkFolders } from '@/modules/editor/sync';
 import { reload, showArriving } from '@/modules/files/store';
+import { notify } from '@/modules/settings/store';
 import { isOpen } from '@/modules/sites/store';
 import { reloadTrash } from '@/modules/trash/store';
 import { count } from '@/shared/format';
@@ -11,7 +12,7 @@ import { goTo } from '@/shared/navigation';
 import { tell } from '@/shared/notify';
 import { reveal } from './actions';
 import { measure, type Speeds } from './speeds';
-import { label } from './texts';
+import { label, outcome } from './texts';
 
 interface State {
     transfers: Transfer[];
@@ -44,8 +45,21 @@ function onReport({ transfers, touched }: QueueReport) {
             for (const { target, size } of transfer.active) showArriving(target, size);
         }
     }
+    if (before.some(isRunning) && !transfers.some(isRunning)) rest(transfers);
     for (const [site, folder] of touched) if (isOpen(site)) refreshSoon(site, folder);
     if (touched.length) checkFolders(touched);
+}
+
+/** When the last notice was, to tell only what ended since then. */
+let told = Date.now() / 1000;
+
+/** Nothing is on its way any more. */
+function rest(transfers: Transfer[]) {
+    const news = transfers.filter(({ state, problem, finished }) =>
+        state === 'paused' ? problem : (finished ?? 0) >= told
+    );
+    told = Date.now() / 1000;
+    if (news.length) void notify('notify_transfers', ...outcome(news), { section: 'transfers', site: news[0].site });
 }
 
 /** Between two refreshes of the same folder. */

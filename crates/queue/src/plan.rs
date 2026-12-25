@@ -5,9 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use stowbay_engine::names::{free_name, is_ours, join, local_name};
-use stowbay_engine::{Entry, Kind, Listing};
+use stowbay_engine::{Entry, Kind, Listing, Problem};
 
-use crate::Problem;
 use crate::store::{Content, Existing, NewItem};
 
 /// What there is inside a folder of this computer.

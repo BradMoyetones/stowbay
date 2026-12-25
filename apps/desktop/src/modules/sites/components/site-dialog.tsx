@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@stowbay/ui/input';
 import { Label } from '@stowbay/ui/label';
 import { LoaderCircle } from 'lucide-react';
+import { Field } from '@/shared/components/field';
 import { Problem } from '@/shared/components/problem';
 import { closeForm, saveSite, useSites } from '../store';
 import { UnknownCertificate } from './unknown-certificate';
@@ -133,7 +134,7 @@ function SiteForm({ site }: { site: Site | null }) {
                         }}
                     />
                 </Field>
-                <Field id="user" label="Usuario" wide>
+                <Field id="user" label="Usuario" className="col-span-2">
                     <Input
                         id="user"
                         required
@@ -142,7 +143,7 @@ function SiteForm({ site }: { site: Site | null }) {
                         onChange={(e) => setUser(e.target.value)}
                     />
                 </Field>
-                <Field id="password" label="Contraseña" wide>
+                <Field id="password" label="Contraseña" className="col-span-2">
                     <Input
                         id="password"
                         type="password"
@@ -153,7 +154,7 @@ function SiteForm({ site }: { site: Site | null }) {
                         onChange={(e) => setPassword(e.target.value)}
                     />
                 </Field>
-                <Field id="name" label="Nombre" wide>
+                <Field id="name" label="Nombre" className="col-span-2">
                     <Input
                         id="name"
                         placeholder={host.replace(/^ftp\./, '') || 'mitienda.com'}
@@ -188,14 +189,5 @@ function SiteForm({ site }: { site: Site | null }) {
                 </Button>
             </DialogFooter>
         </form>
-    );
-}
-
-function Field(props: { id: string; label: string; wide?: boolean; children: React.ReactNode }) {
-    return (
-        <div className={props.wide ? 'col-span-2 grid gap-2' : 'grid gap-2'}>
-            <Label htmlFor={props.id}>{props.label}</Label>
-            {props.children}
-        </div>
     );
 }
