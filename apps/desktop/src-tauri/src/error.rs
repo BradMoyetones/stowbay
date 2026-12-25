@@ -24,6 +24,16 @@ pub enum Error {
     #[error(transparent)]
     Queue(#[from] stowbay_queue::Error),
 
+    #[error(transparent)]
+    Editor(#[from] stowbay_editor::Error),
+
+    #[error(transparent)]
+    History(#[from] stowbay_history::Error),
+
+    /// It was cleaned while the person was looking at the list.
+    #[error("the version is not there any more")]
+    NoVersion,
+
     /// Something else in the folder has that name.
     #[error("the name is taken")]
     Taken,
@@ -40,11 +50,16 @@ impl Error {
     /// `code` is for the interface, which writes the message. `detail` is what the server or the system said.
     pub fn problem(&self) -> Problem {
         let (code, detail) = match self {
-            Self::Engine(e) => return Problem::from(e),
+            Self::Engine(e) | Self::Editor(stowbay_editor::Error::Engine(e)) => return Problem::from(e),
             Self::PasswordNeeded => ("passwordNeeded", String::new()),
             Self::Keychain(e) => ("keychain", e.to_string()),
             Self::Database(e) | Self::Queue(stowbay_queue::Error::Database(e)) => ("database", e.to_string()),
             Self::Queue(stowbay_queue::Error::Io(e)) => ("io", e.to_string()),
+            Self::History(e) | Self::Editor(stowbay_editor::Error::History(e)) => ("history", e.to_string()),
+            Self::Editor(stowbay_editor::Error::NotText) => ("notText", String::new()),
+            Self::Editor(stowbay_editor::Error::TooBig) => ("tooBig", String::new()),
+            Self::Editor(stowbay_editor::Error::NoSuchCharacter(c)) => ("noSuchCharacter", c.to_string()),
+            Self::NoVersion => ("noVersion", String::new()),
             Self::NoSite => ("noSite", String::new()),
             Self::Taken => ("taken", String::new()),
             Self::BadName => ("badName", String::new()),

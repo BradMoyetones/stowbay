@@ -2,6 +2,7 @@ import * as React from 'react';
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui';
 
 import { cn } from 'cn';
+import { Kbd } from './kbd';
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
     return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
@@ -54,13 +55,11 @@ function ContextMenuSeparator({ className, ...props }: React.ComponentProps<type
     );
 }
 
-function ContextMenuShortcut({ className, ...props }: React.ComponentProps<'span'>) {
+function ContextMenuShortcut({ className, children, ...props }: React.ComponentProps<'span'>) {
     return (
-        <span
-            data-slot="context-menu-shortcut"
-            className={cn('ml-auto pl-4 text-xs text-muted-foreground', className)}
-            {...props}
-        />
+        <span data-slot="context-menu-shortcut" className={cn('ml-auto flex pl-4', className)} {...props}>
+            <Kbd>{children}</Kbd>
+        </span>
     );
 }
 

@@ -32,6 +32,8 @@ jobs:
 
       - run: pnpm typecheck
 
+      - run: pnpm --filter @stowbay/desktop test
+
       - run: pnpm --filter @stowbay/desktop build:vite
 
   backend:

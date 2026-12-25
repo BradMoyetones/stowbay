@@ -73,6 +73,13 @@ export interface ApiError {
         | 'taken'
         | 'badName'
         | 'serverChanged'
+        | 'history'
+        /** Only from the interface: there is no such file. */
+        | 'missing'
+        | 'notText'
+        | 'tooBig'
+        | 'noSuchCharacter'
+        | 'noVersion'
         | 'unexpected';
     detail: string;
 }
@@ -134,6 +141,48 @@ export interface Trash {
     entries: Trashed[];
 }
 
+/** How a text is written in its file. */
+export interface Format {
+    encoding: 'utf8' | 'utf8Bom' | 'utf16Le' | 'utf16Be' | 'windows1252';
+    line_break: 'lf' | 'crLf' | 'cr';
+}
+
+export interface FileText {
+    /** Its lines always end in `\n`. */
+    content: string;
+    format: Format;
+    /** It had more than one kind of line break. It is saved with the most common one. */
+    mixed: boolean;
+}
+
+/** What is needed to know later whether a file is still as it was seen. */
+export interface Seen {
+    hash: string;
+    size: number;
+    /** Seconds since 1970. Null if the server does not say it. */
+    modified: number | null;
+    permissions: number | null;
+}
+
+export interface OpenedFile extends FileText {
+    /** Its own, after following links. */
+    path: string;
+    seen: Seen;
+}
+
+/** What there was on the server: what was expected, or something else. When saving, the latter is not touched. */
+export type Found = { state: 'same'; seen: Seen } | { state: 'changed'; file: OpenedFile } | { state: 'missing' };
+
+/** What a file had until it was replaced. */
+export interface Version {
+    id: number;
+    /** When it was replaced, in seconds since 1970. */
+    kept: number;
+    size: number;
+    /** Lines that changed then. Null if it is not a text. */
+    lines: number | null;
+}
+
 export type FileDrop = { type: 'over'; x: number; y: number } | { type: 'drop'; x: number; y: number; paths: string[] };
 
 /** Tauri rejects with a plain text when the call itself is wrong. */
@@ -169,6 +218,24 @@ export const api = {
         rename: (id: number, folder: string, from: string, to: string) =>
             invoke<void>('rename', { id, folder, from, to }),
         makeFolder: (id: number, folder: string, name: string) => invoke<void>('make_folder', { id, folder, name }),
+    },
+    editor: {
+        /** Null if it is not there. */
+        open: (id: number, path: string) => invoke<OpenedFile | null>('open_file', { id, path }),
+        /** Whether a file is still as it was seen. */
+        check: (id: number, path: string, known: Seen) => invoke<Found>('check_file', { id, path, known }),
+        /** Without `known`, the hash of what the person saw, it takes the place of whatever there is. */
+        save: (id: number, path: string, content: string, format: Format, known?: string) =>
+            invoke<Found>('save_file', { id, path, content, format, known }),
+        /** An empty one. */
+        make: (id: number, folder: string, name: string) => invoke<void>('make_file', { id, folder, name }),
+    },
+    versions: {
+        /** The last one first. */
+        list: (id: number, path: string) => invoke<Version[]>('list_versions', { id, path }),
+        read: (version: number) => invoke<FileText>('read_version', { version }),
+        /** What there is now becomes one more version. */
+        restore: (id: number, path: string, version: number) => invoke<void>('restore_version', { id, path, version }),
     },
     /** Without an id, all of them. */
     transfers: {

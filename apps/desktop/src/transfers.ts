@@ -2,6 +2,7 @@
 import { api, toApiError, type Entry, type QueueReport, type Transfer } from '@stowbay/api';
 import { toast } from 'sonner';
 import { create } from 'zustand';
+import { checkFolders } from './editor';
 import { tell } from './files';
 import { count, displayName, formatProgress, formatSize, formatTime } from './lib/format';
 import { baseName, parent } from './lib/path';
@@ -46,6 +47,7 @@ function onReport({ transfers, touched }: QueueReport) {
         else if (before.find(({ id }) => id === transfer.id)?.state !== 'done') announce(transfer);
     }
     for (const [site, folder] of touched) if (site === useStore.getState().site?.id) refreshSoon(folder);
+    if (touched.length) checkFolders(touched);
 }
 
 function measure(transfers: Transfer[], before: State['speeds']) {

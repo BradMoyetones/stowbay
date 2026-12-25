@@ -20,6 +20,12 @@ const MESSAGES: Record<ApiError['code'], string> = {
     taken: 'Ya hay algo con ese nombre en esta carpeta.',
     badName: 'Ese nombre no sirve para un servidor.',
     serverChanged: 'El sitio ahora apunta a otro servidor.',
+    history: 'No se pudo guardar una copia de lo que había, así que no se tocó nada.',
+    missing: 'Ya no está en el servidor, o es un enlace que no lleva a ningún archivo.',
+    notText: 'No es un archivo de texto.',
+    tooBig: 'Pesa más de 5 MB, demasiado para editarlo aquí.',
+    noSuchCharacter: 'La codificación del archivo no tiene este carácter:',
+    noVersion: 'Esa versión ya no está guardada.',
     unexpected: 'Pasó algo que no esperábamos.',
 };
 

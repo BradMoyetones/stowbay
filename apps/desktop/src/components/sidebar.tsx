@@ -12,7 +12,9 @@ const SECTIONS: Record<Section, { name: string; icon: LucideIcon }> = {
     trash: { name: 'Papelera', icon: Trash2 },
 };
 
-const go = (section: Section) => useStore.setState({ section });
+/** Going to the files when they are already on screen leaves the open file and shows the folder. */
+const go = (section: Section) =>
+    useStore.setState(section === useStore.getState().section ? { section, tab: null } : { section });
 
 export function Sidebar() {
     const section = useStore((s) => s.section);
@@ -56,7 +58,10 @@ export function Sidebar() {
                 <>
                     <h2 className="px-2.5 pt-[18px] pb-2 text-xs font-medium text-muted-foreground">Carpetas</h2>
                     {/* Going to a folder from another section shows the files. */}
-                    <div className="flex min-h-0 flex-1 flex-col" onClick={() => go('files')}>
+                    <div
+                        className="flex min-h-0 flex-1 flex-col"
+                        onClick={() => useStore.setState({ section: 'files' })}
+                    >
                         <FolderTree key={site.id} />
                     </div>
                 </>

@@ -2,12 +2,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod editor;
 mod error;
 mod files;
 mod passwords;
 mod sites;
 mod transfers;
 
+use std::sync::Arc;
+
+use stowbay_history::History;
 use stowbay_queue::Queue;
 use tauri::webview::PageLoadEvent;
 use tauri::{Emitter, Manager};
@@ -33,15 +37,17 @@ fn main() {
             let folder = app.path().app_data_dir()?;
             std::fs::create_dir_all(&folder)?;
             let (asking, telling) = (app.handle().clone(), app.handle().clone());
+            let history = Arc::new(History::open(&folder.join("history.db"))?);
             let queue = Queue::open(
                 &folder.join("queue.db"),
                 tauri::async_runtime::handle().inner().clone(),
+                history.clone(),
                 move |site| asking.state::<commands::App>().server(site).map_err(|e| e.problem()),
                 move |report| {
                     let _ = telling.emit("queue", report);
                 },
             )?;
-            app.manage(commands::App::new(sites::Sites::open(&folder.join("stowbay.db"))?, queue));
+            app.manage(commands::App::new(sites::Sites::open(&folder.join("stowbay.db"))?, queue, history));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -59,6 +65,13 @@ fn main() {
             files::rename,
             files::make_folder,
             files::reveal,
+            editor::open_file,
+            editor::check_file,
+            editor::save_file,
+            editor::make_file,
+            editor::list_versions,
+            editor::read_version,
+            editor::restore_version,
             transfers::list_transfers,
             transfers::pause_transfers,
             transfers::resume_transfers,

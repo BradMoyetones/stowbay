@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use stowbay_engine::names::join;
 use stowbay_engine::{Kind, Session, TRASH};
+use stowbay_history::Place;
 use stowbay_queue::{Existing, Root, conflicts};
 use tauri::State;
 
@@ -19,7 +20,7 @@ fn check(name: &str) -> Result<()> {
     Ok(())
 }
 
-async fn check_free(session: &mut Session, folder: &str, name: &str) -> Result<()> {
+pub async fn check_free(session: &mut Session, folder: &str, name: &str) -> Result<()> {
     check(name)?;
     let listing = session.list_for(folder, &[name]).await?;
     if listing.entries.iter().any(|entry| entry.name == name) { Err(Error::Taken) } else { Ok(()) }
@@ -154,7 +155,10 @@ pub async fn rename(app: State<'_, App>, id: i64, folder: String, from: String, 
     let site = app.site(id)?;
     let mut session = site.session.lock().await;
     check_free(&mut session, &folder, &to).await?;
-    Ok(session.rename(&join(&folder, &from), &join(&folder, &to)).await?)
+    let (from, to) = (join(&folder, &from), join(&folder, &to));
+    session.rename(&from, &to).await?;
+    let server = site.server.address();
+    Ok(app.history.moved(&Place { site: id, server: &server, path: &from }, &to)?)
 }
 
 #[tauri::command]

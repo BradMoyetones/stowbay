@@ -4,7 +4,8 @@ import { Button } from '@stowbay/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@stowbay/ui/dialog';
 import { Input } from '@stowbay/ui/input';
 import { LoaderCircle } from 'lucide-react';
-import { deleteForever, makeFolder, moveToTrash, rename, title } from '@/files';
+import { remove, save, saveAsUtf8, unsaved, useEditor } from '@/editor';
+import { deleteForever, makeFile, makeFolder, moveToTrash, rename, title } from '@/files';
 import { count, displayName } from '@/lib/format';
 import { baseName } from '@/lib/path';
 import { explain } from '@/lib/problems';
@@ -24,8 +25,12 @@ export function Questions() {
         <Dialog open={!!question} onOpenChange={(open) => !open && close()}>
             <DialogContent
                 className="sm:max-w-md"
-                // Nothing in particular opened it: back to the files.
-                onCloseAutoFocus={() => document.getElementById('files')?.focus()}
+                // Nothing in particular opened it: back to the files, or to the text.
+                onCloseAutoFocus={() =>
+                    (
+                        document.getElementById('files') ?? document.querySelector<HTMLElement>('main .cm-content')
+                    )?.focus()
+                }
             >
                 {question && <Ask question={question} />}
             </DialogContent>
@@ -37,6 +42,8 @@ function Ask({ question }: { question: Question }) {
     switch (question.kind) {
         case 'newFolder':
             return <NameForm title="Nueva carpeta" name="" button="Crear" save={makeFolder} />;
+        case 'newFile':
+            return <NameForm title="Nuevo archivo" name="" button="Crear" save={makeFile} />;
         case 'rename': {
             const { entry } = question;
             return (
@@ -84,7 +91,7 @@ function Ask({ question }: { question: Question }) {
             return (
                 <Confirm
                     title={`Ya ${names.length === 1 ? 'existe' : 'existen'} ${title(names)} en ${where}`}
-                    text={`${onlyFiles ? '' : 'Las carpetas se unen, y lo que elijas vale para los archivos de dentro. '}Lo que reemplaces no queda en la papelera.`}
+                    text={`${onlyFiles ? '' : 'Las carpetas se unen, y lo que elijas vale para los archivos de dentro. '}De lo que reemplaces se guarda una versión en este equipo, si no pasa de 5 MB.`}
                     names={names}
                 >
                     <Answer variant="ghost" onClick={() => answer('skip')}>
@@ -99,6 +106,20 @@ function Ask({ question }: { question: Question }) {
                 </Confirm>
             );
         }
+        case 'unsaved':
+            return <CloseFile doc={question.doc} />;
+        case 'encoding':
+            return (
+                <Confirm
+                    title={`«${question.character}» no existe en la codificación de este archivo`}
+                    text="Está en Windows-1252, que solo tiene los caracteres de Europa occidental. En UTF-8 están todos, pero si la página dice que usa la otra, los acentos se verán mal hasta que también lo cambies ahí."
+                >
+                    <Answer variant="secondary" onClick={() => void saveAsUtf8(question.doc)}>
+                        Guardar en UTF-8
+                    </Answer>
+                    <Answer autoFocus>Seguir editando</Answer>
+                </Confirm>
+            );
         case 'close':
             return <CloseApp />;
     }
@@ -207,8 +228,38 @@ function NameForm(props: {
     );
 }
 
+function CloseFile({ doc: id }: { doc: number }) {
+    const name = displayName(baseName(useEditor((s) => s.docs.find((doc) => doc.id === id)?.path ?? '')));
+    return (
+        <Confirm title={`¿Guardar los cambios de ${name}?`} text="Si no los guardas, se pierden.">
+            <Answer variant="ghost" onClick={() => remove(id)}>
+                No guardar
+            </Answer>
+            <Answer variant="secondary">Cancelar</Answer>
+            <Answer autoFocus onClick={async () => (await save(id)) && remove(id)}>
+                Guardar
+            </Answer>
+        </Confirm>
+    );
+}
+
 function CloseApp() {
     const running = useTransfers((s) => s.transfers.filter((transfer) => transfer.state === 'queued').length);
+    const files = unsaved().map((doc) => baseName(doc.path));
+    if (files.length) {
+        return (
+            <Confirm
+                title={`Hay cambios sin guardar en ${files.length === 1 ? title(files) : count(files.length, 'archivo', 'archivos')}`}
+                text={`Si cierras Stowbay se pierden.${running ? ' Las transferencias en curso quedan en pausa.' : ''}`}
+                names={files}
+            >
+                <Answer variant="destructive" onClick={() => void api.window().destroy()}>
+                    Cerrar sin guardar
+                </Answer>
+                <Answer autoFocus>Seguir aquí</Answer>
+            </Confirm>
+        );
+    }
     return (
         <Confirm
             title={`Hay ${count(running, 'transferencia', 'transferencias')} en curso`}

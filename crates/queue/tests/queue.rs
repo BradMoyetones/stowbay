@@ -11,16 +11,24 @@ use std::time::{Duration, Instant};
 use common::*;
 use stowbay_engine::names::join;
 use stowbay_engine::{Connection, Listing, Server};
+use stowbay_history::{History, Place};
 use stowbay_queue::{Existing, Problem, Queue, Root, State, Transfer};
 use tokio::runtime::Handle;
 
 const SITE: i64 = 7;
 
+/// Next to the database of the queue.
+fn history_of(queue: &Path) -> PathBuf {
+    queue.with_file_name("history.db")
+}
+
 /// Opens the queue as the app does. The server can be changed later.
 fn open(path: &Path, server: &Server) -> (Queue, Arc<Mutex<Result<Server, Problem>>>) {
     let current = Arc::new(Mutex::new(Ok(server.clone())));
     let servers = current.clone();
-    let queue = Queue::open(path, Handle::current(), move |_| servers.lock().unwrap().clone(), |_| {}).unwrap();
+    let history = Arc::new(History::open(&history_of(path)).unwrap());
+    let servers = move |_| servers.lock().unwrap().clone();
+    let queue = Queue::open(path, Handle::current(), history, servers, |_| {}).unwrap();
     (queue, current)
 }
 
@@ -240,6 +248,51 @@ async fn an_edited_file_starts_again() {
     queue.resume(None).unwrap();
     all_done(&queue).await;
     assert!(read(&mut connection, &there).await.unwrap() == edited, "it is a mix of both");
+}
+
+/// What an upload replaces can be recovered, and what is the same is not even touched.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the FTP servers"]
+async fn what_is_replaced_is_kept() {
+    let server = trusted_server(2122).await;
+    let mut connection = Connection::open(&server).await.unwrap();
+    let (local, remote) = workplace(&mut connection, "kept").await;
+    let (web, there) = (local.join("web"), join(&remote, "web"));
+    fs::create_dir(&web).unwrap();
+    connection.make_folder(&there).await.unwrap();
+    let big = content((5 << 20) + 1);
+    for (name, old, new) in [
+        ("changed.php", &b"one\ntwo\n"[..], &b"one\n2\n"[..]),
+        ("same.php", b"same", b"same"),
+        ("big.bin", &big, b"small now"),
+        ("photo.jpg", b"\xFF\xD8\0", b"\xFF\xD8\0\x01"),
+    ] {
+        assert!(connection.put(&join(&there, name), old, Some(0o640), None).await.unwrap());
+        fs::write(web.join(name), new).unwrap();
+    }
+    fs::write(web.join("new.php"), "new").unwrap();
+    let before = connection.modified(&join(&there, "same.php")).await.unwrap().unwrap();
+    // The server only tells seconds apart.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+
+    let database = local.join("queue.db");
+    let (queue, _) = open(&database, &server);
+    upload(&queue, &server, web, &remote, Existing::Replace).await;
+    let up = done(&queue).await;
+    assert_eq!((up.files_done, up.failed), (5, 0));
+    assert_eq!(read(&mut connection, &join(&there, "changed.php")).await.unwrap(), b"one\n2\n");
+    assert_eq!(connection.modified(&join(&there, "same.php")).await.unwrap().unwrap(), before);
+    let entries = connection.list(&there).await.unwrap().entries;
+    assert!(entries.iter().filter(|entry| entry.name != "new.php").all(|entry| entry.permissions == Some(0o640)));
+
+    let history = History::open(&history_of(&database)).unwrap();
+    let address = server.address();
+    let kept = |name| history.versions(&Place { site: SITE, server: &address, path: &join(&there, name) }).unwrap();
+    assert_eq!((kept("same.php").len(), kept("big.bin").len(), kept("new.php").len()), (0, 0, 0));
+    assert_eq!(kept("photo.jpg")[0].lines, None);
+    let [version] = &kept("changed.php")[..] else { panic!("it must have one version") };
+    assert_eq!(version.lines, Some(1));
+    assert_eq!(history.content(version.id).unwrap().unwrap(), b"one\ntwo\n");
 }
 
 /// For Windows, `Foto.bin` and `foto.bin` are the same file: both arrive, each one whole.

@@ -2,6 +2,22 @@
 
 use crate::encoding::RAW;
 
+/// Starts the name of everything that Stowbay leaves on a server for its own use.
+const OURS: &str = ".stowbay-";
+
+/// Whether it is not of the person, and has nothing to do in a list.
+pub fn is_ours(name: &str) -> bool {
+    name.starts_with(OURS)
+}
+
+/// The path of something of ours that goes with a file, in its same folder: `/a/.stowbay-part-b.php`. The name of the
+/// file goes at the end, so that half a `wp-config.php` is still a `.php` that the web server runs, and not a text that
+/// it shows to anyone.
+pub(crate) fn beside(path: &str, what: &str) -> String {
+    let (folder, name) = split(path);
+    join(folder, &format!("{OURS}{what}-{name}"))
+}
+
 /// What Windows takes for a device, whatever the extension.
 const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
 

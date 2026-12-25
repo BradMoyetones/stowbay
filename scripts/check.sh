@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.." || exit 1
 logs=$(mktemp -d); bad=0
 servers="docker compose -f crates/engine/tests/servers/compose.yaml"
 step() { local name=$1; shift; if "$@" >"$logs/$name" 2>&1; then echo "ok    $name"; else echo "FAIL  $name"; tail -40 "$logs/$name"; return 1; fi; }
-front() { step install pnpm install --frozen-lockfile && step typecheck pnpm typecheck && step vite pnpm --filter @stowbay/desktop build:vite; }
+front() { step install pnpm install --frozen-lockfile && step typecheck pnpm typecheck && step unit pnpm --filter @stowbay/desktop test && step vite pnpm --filter @stowbay/desktop build:vite; }
 
 running=$($servers ps -q 2>/dev/null)
 front & front=$!

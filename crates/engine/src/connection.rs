@@ -36,6 +36,13 @@ pub struct Server {
     pub trusted: Option<Fingerprint>,
 }
 
+impl Server {
+    /// Tells apart one server from another, to never mix what belongs to each.
+    pub fn address(&self) -> String {
+        format!("{}@{}:{}", self.user, self.host, self.port)
+    }
+}
+
 /// One session with a server. It does one thing at a time.
 pub struct Connection {
     pub(crate) ftp: AsyncRustlsFtpStream,
@@ -206,15 +213,9 @@ impl Connection {
         let Some(known) = listing.entries.iter().find(|e| e.kind == Kind::File && e.has_hour()) else {
             return Ok(TimeOffset::default());
         };
-        let offset = match in_time(self.ftp.mdtm(&known.name)).await {
-            Ok(real) => {
-                let seconds = jiff::tz::Offset::UTC.to_timestamp(real).map_or(0, |time| time.as_second());
-                TimeOffset::between(known.modified, SystemTime::UNIX_EPOCH + Duration::from_secs(seconds.max(0) as u64))
-            }
-            // It does not know the command: the hours stay as they come.
-            Err(Error::Refused(_)) => TimeOffset::default(),
-            Err(e) => return Err(e),
-        };
+        // Without that command, the hours stay as they come.
+        let real = self.modified(&known.name).await?;
+        let offset = real.map_or_else(TimeOffset::default, |real| TimeOffset::between(known.modified, real));
         self.time_offset = Some(offset);
         Ok(offset)
     }
@@ -248,7 +249,16 @@ impl Connection {
     /// not say it.
     pub async fn version(&mut self, path: &str) -> Result<Option<String>> {
         let Some(size) = self.size(path).await? else { return Ok(None) };
-        Ok(known(in_time(self.ftp.mdtm(path)).await)?.map(|modified| format!("{size} {modified}")))
+        Ok(self.modified(path).await?.map(|modified| format!("{size} {modified:?}")))
+    }
+
+    /// When it changed for the last time. None if there is no such file, or if the server does not say it.
+    pub async fn modified(&mut self, path: &str) -> Result<Option<SystemTime>> {
+        let modified = known(in_time(self.ftp.mdtm(path)).await)?;
+        Ok(modified.map(|modified| {
+            let seconds = jiff::tz::Offset::UTC.to_timestamp(modified).map_or(0, |time| time.as_second());
+            SystemTime::UNIX_EPOCH + Duration::from_secs(seconds.max(0) as u64)
+        }))
     }
 
     pub async fn make_folder(&mut self, path: &str) -> Result<()> {

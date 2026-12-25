@@ -1,0 +1,16 @@
+[package]
+name = "stowbay-history"
+version = "0.0.0"
+description = "Versions of what Stowbay replaces on the servers, kept on this computer."
+authors = ["Brad Moyetones"]
+license = "GPL-3.0-only"
+edition = "2024"
+publish = false
+
+[dependencies]
+stowbay-database = { path = "../database" }
+flate2 = "1"
+rusqlite = { version = "0.40", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+similar = { version = "3", default-features = false, features = ["std"] }
+thiserror = "2"

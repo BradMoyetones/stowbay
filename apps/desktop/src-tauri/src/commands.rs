@@ -3,7 +3,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use serde::Serialize;
-use stowbay_engine::{Entry as Listed, Kind, Listing, PART, Server, Session, TRASH};
+use stowbay_engine::names::is_ours;
+use stowbay_engine::{Kind, Listing, Server, Session};
+use stowbay_history::History;
 use stowbay_queue::Queue;
 use tauri::State;
 
@@ -22,11 +24,12 @@ pub struct App {
     sites: Sites,
     sessions: Mutex<HashMap<i64, Open>>,
     pub queue: Queue,
+    pub history: Arc<History>,
 }
 
 impl App {
-    pub fn new(sites: Sites, queue: Queue) -> Self {
-        Self { sites, sessions: Mutex::default(), queue }
+    pub fn new(sites: Sites, queue: Queue, history: Arc<History>) -> Self {
+        Self { sites, sessions: Mutex::default(), queue, history }
     }
 
     fn sessions(&self) -> MutexGuard<'_, HashMap<i64, Open>> {
@@ -138,6 +141,7 @@ pub fn delete_site(app: State<'_, App>, id: i64) -> Result<()> {
     passwords::delete(id)?;
     sessions.remove(&id);
     app.queue.forget(id)?;
+    app.history.forget(id)?;
     app.sites.delete(id)
 }
 
@@ -175,9 +179,7 @@ pub async fn list_folder(app: State<'_, App>, id: i64, path: String) -> Result<F
 
 impl Folder {
     fn from(listing: Listing, latency: u128) -> Self {
-        // What Stowbay leaves on the server for its own use.
-        let ours = |entry: &Listed| entry.name == TRASH || entry.name.starts_with(PART);
-        let entries = listing.entries.into_iter().filter(|entry| !ours(entry)).map(|entry| {
+        let entries = listing.entries.into_iter().filter(|entry| !is_ours(&entry.name)).map(|entry| {
             let (kind, target, folder) = match entry.kind {
                 Kind::File => ("file", None, false),
                 Kind::Folder => ("folder", None, true),

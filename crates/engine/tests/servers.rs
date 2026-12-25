@@ -5,11 +5,12 @@
 mod common;
 
 use std::fs;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, SystemTime};
 
 use common::*;
-use stowbay_engine::{Connection, Entry, Error, Fingerprint, Kind, Listing, PART, Result, Server, Session, TRASH};
+use stowbay_engine::{Connection, Entry, Error, Fingerprint, Kind, Listing, Result, Server, Session, TRASH};
 use stowbay_engine::{local_part, names, remote_part};
 use tokio::time::timeout;
 
@@ -102,6 +103,19 @@ async fn cut_at<T>(bytes: u64, done: &AtomicU64, work: impl Future<Output = Resu
     }
 }
 
+async fn upload(
+    connection: &mut Connection,
+    from: &Path,
+    to: &str,
+    replaces: bool,
+    permissions: Option<u32>,
+    resume: bool,
+    done: &AtomicU64,
+) -> Result<()> {
+    connection.upload(from, to, permissions, resume, done).await?;
+    connection.place(to, replaces).await
+}
+
 /// A file cut halfway is continued, and until it is whole the one it replaces is still there.
 async fn files_arrive_whole(port: u16) {
     const SIZE: usize = 24 << 20;
@@ -115,10 +129,10 @@ async fn files_arrive_whole(port: u16) {
     write(&mut connection, &there, &old).await;
 
     let done = AtomicU64::new(0);
-    cut_at(HALF, &done, connection.upload(&here, &there, true, Some(0o640), false, &done)).await;
+    cut_at(HALF, &done, upload(&mut connection, &here, &there, true, Some(0o640), false, &done)).await;
     let mut connection = Connection::open(&server).await.unwrap();
     assert!(read(&mut connection, &there).await.unwrap() == old, "half a file took the place of the good one");
-    connection.upload(&here, &there, true, Some(0o640), true, &done).await.unwrap();
+    upload(&mut connection, &here, &there, true, Some(0o640), true, &done).await.unwrap();
     assert_eq!(done.load(Relaxed), SIZE as u64);
     assert!(read(&mut connection, &there).await.unwrap() == new, "the upload is different");
     let listing = connection.list(&remote).await.unwrap();
@@ -140,24 +154,39 @@ async fn files_arrive_whole(port: u16) {
 
     // Empty files, and one that is not there.
     fs::write(&here, "").unwrap();
-    connection.upload(&here, &there, true, None, true, &done).await.unwrap();
+    upload(&mut connection, &here, &there, true, None, true, &done).await.unwrap();
     assert_eq!(connection.size(&there).await.unwrap(), Some(0));
-    let missing = connection.upload(&here, &format!("{remote}/missing/a"), true, None, false, &done).await;
+    let missing = upload(&mut connection, &here, &format!("{remote}/missing/a"), true, None, false, &done).await;
     assert!(matches!(missing, Err(Error::Refused(_))));
 
     // Something took the name after it was chosen, and it was not to be replaced.
     fs::write(&here, "mine").unwrap();
     write(&mut connection, &there, b"theirs").await;
-    connection.upload(&here, &there, false, None, false, &done).await.unwrap();
+    upload(&mut connection, &here, &there, false, None, false, &done).await.unwrap();
     assert_eq!(read(&mut connection, &there).await.unwrap(), b"theirs");
     assert_eq!(read(&mut connection, &format!("{remote}/big [1] (2).php")).await.unwrap(), b"mine");
 
     // It broke when the old file had already stepped aside: cancelling brings it back.
-    let aside = format!("{remote}/{PART}replaced-big [1].php");
+    let aside = format!("{remote}/.stowbay-old-big [1].php");
     connection.rename(&there, &aside).await.unwrap();
     write(&mut connection, &remote_part(&there), b"the new one").await;
     connection.discard(&there).await.unwrap();
     assert_eq!(read(&mut connection, &there).await.unwrap(), b"theirs");
+    assert_eq!(connection.list(&remote).await.unwrap().entries.len(), 2);
+
+    // The same, but it goes on: the old one does not stay there, waiting to come back some day.
+    connection.rename(&there, &aside).await.unwrap();
+    upload(&mut connection, &here, &there, true, None, false, &done).await.unwrap();
+    connection.rename(&there, &aside).await.unwrap();
+    assert!(connection.put(&there, b"edited", None, None).await.unwrap());
+    assert_eq!(read(&mut connection, &there).await.unwrap(), b"edited");
+    assert_eq!(connection.list(&remote).await.unwrap().entries.len(), 2);
+
+    // Someone else changed it since it was looked at: it stays as they left it.
+    let seen = connection.look(&there).await.unwrap();
+    assert!(connection.put(&there, b"by someone else", None, None).await.unwrap());
+    assert!(!connection.put(&there, b"mine", None, Some(seen)).await.unwrap());
+    assert_eq!(read(&mut connection, &there).await.unwrap(), b"by someone else");
     assert_eq!(connection.list(&remote).await.unwrap().entries.len(), 2);
 }
 

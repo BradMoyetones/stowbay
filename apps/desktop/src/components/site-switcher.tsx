@@ -10,6 +10,8 @@ import {
     DropdownMenuTrigger,
 } from '@stowbay/ui/dropdown-menu';
 import { Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
+import { removeAll, unsaved } from '@/editor';
+import { count } from '@/lib/format';
 import { connect, removeSite, useStore } from '@/store';
 import { Problem } from './problem';
 
@@ -37,7 +39,7 @@ export function SiteSwitcher() {
     return (
         <>
             <DropdownMenu>
-                <DropdownMenuTrigger className="inline-flex h-[30px] max-w-60 items-center gap-2 rounded-lg border bg-background pr-2.5 pl-1.5 font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">
+                <DropdownMenuTrigger className="inline-flex h-[30px] max-w-60 shrink-0 items-center gap-2 rounded-lg border bg-background pr-2.5 pl-1.5 font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">
                     <Badge site={site} />
                     <span className="truncate">{site.name}</span>
                     <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
@@ -73,13 +75,23 @@ export function SiteSwitcher() {
 
 function RemoveSite({ site, close }: { site: Site; close: () => void }) {
     const [problem, setProblem] = useState<ApiError | null>(null);
-    const remove = () => removeSite(site).then(close, (error) => setProblem(toApiError(error)));
+    const lost = unsaved().filter((doc) => doc.site === site.id).length;
+    const remove = () =>
+        removeSite(site).then(
+            () => {
+                removeAll(site.id!);
+                close();
+            },
+            (error) => setProblem(toApiError(error))
+        );
     return (
         <>
             <DialogHeader>
                 <DialogTitle>¿Quitar {site.name} de Stowbay?</DialogTitle>
                 <DialogDescription>
-                    Se borran sus datos y su contraseña de este equipo. En el servidor no se toca nada.
+                    Se borran de este equipo sus datos, su contraseña y las versiones guardadas de sus archivos. En el
+                    servidor no se toca nada.
+                    {lost > 0 && ` Vas a perder lo que no has guardado en ${count(lost, 'archivo', 'archivos')}.`}
                 </DialogDescription>
             </DialogHeader>
             {problem && <Problem error={problem} />}

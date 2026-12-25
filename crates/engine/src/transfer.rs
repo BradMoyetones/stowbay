@@ -11,20 +11,16 @@ use tokio::task::spawn_blocking;
 use tokio::time::timeout;
 
 use crate::connection::{Connection, SILENCE, in_time, known};
-use crate::names::{free_name, join, split};
+use crate::names::{beside, free_name, join, split};
 use crate::{Error, Result};
 
-/// Starts the name of a file on the server while it is being uploaded. At the start and not at the end, so that half
-/// a `wp-config.php` is still a `.php` that the web server runs, and not a text that it shows to anyone.
-pub const PART: &str = ".stowbay-part-";
 /// Ends the name of a file on this computer while it is being downloaded, before the number of the download.
 const LOCAL_PART: &str = ".stowbay-part";
 const CHUNK: usize = 64 * 1024;
 
 /// Where a file waits on the server until it is complete.
 pub fn remote_part(path: &str) -> String {
-    let (folder, name) = split(path);
-    join(folder, &format!("{PART}{name}"))
+    beside(path, "part")
 }
 
 /// Where a file waits on this computer until it is complete. Each download has its own: on Windows, `Foto.jpg` and
@@ -37,19 +33,17 @@ pub fn local_part(path: &Path, download: i64) -> PathBuf {
 
 /// Where the file that is going to be replaced waits, on servers that do not rename over it.
 fn aside(path: &str) -> String {
-    let (folder, name) = split(path);
-    join(folder, &format!("{PART}replaced-{name}"))
+    beside(path, "old")
 }
 
 impl Connection {
-    /// Uploads a file. `replaces` lets it take the place of another one; otherwise, if something took the name
-    /// meanwhile, it gets a free one. `permissions` are those of the file it replaces, that would be lost. With
-    /// `resume`, what an earlier attempt left on the server is used, if the server allows it; only for the same content.
+    /// Uploads a file that is going to be `to`: until it is given its place, it waits next to it. `permissions` are those
+    /// of the file it replaces, that would be lost. With `resume`, what an earlier attempt left on the server is used, if
+    /// the server allows it; only for the same content.
     pub async fn upload(
         &mut self,
         from: &Path,
         to: &str,
-        replaces: bool,
         permissions: Option<u32>,
         resume: bool,
         done: &AtomicU64,
@@ -86,6 +80,17 @@ impl Connection {
         if let Some(permissions) = permissions {
             self.set_permissions(&part, permissions).await?;
         }
+        Ok(())
+    }
+
+    /// Gives its name to a file that was uploaded. `replaces` lets it take the place of another one; otherwise, if
+    /// something took the name meanwhile, it gets a free one.
+    pub async fn place(&mut self, to: &str, replaces: bool) -> Result<()> {
+        if replaces {
+            // One that stepped aside in an earlier attempt. If this one just took the free name, it would stay there.
+            self.recover(to).await?;
+        }
+        let part = remote_part(to);
         let (folder, name) = split(to);
         let (mut to, mut taken) = (to.to_string(), HashSet::new());
         while !replaces && self.size(&to).await?.is_some() {
@@ -97,15 +102,17 @@ impl Connection {
 
     /// Cleans what an upload that will not go on left on the server.
     pub async fn discard(&mut self, to: &str) -> Result<()> {
-        // It was about to take the place of another file, which had already stepped aside.
-        if self.size(to).await?.is_none() {
-            known(self.rename(&aside(to), to).await)?;
-        }
+        self.recover(to).await?;
         known(self.delete_file(&remote_part(to)).await).map(drop)
     }
 
+    /// Puts back a file that had stepped aside, if what was going to take its place did not. Returns whether it did.
+    pub(crate) async fn recover(&mut self, to: &str) -> Result<bool> {
+        Ok(self.size(to).await?.is_none() && known(self.rename(&aside(to), to).await)?.is_some())
+    }
+
     /// Gives a file the name of another one, that disappears in the same instant.
-    async fn replace(&mut self, from: &str, to: &str) -> Result<()> {
+    pub(crate) async fn replace(&mut self, from: &str, to: &str) -> Result<()> {
         let refused = match self.rename(from, to).await {
             Err(Error::Refused(reason)) => reason,
             result => return result,

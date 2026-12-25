@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use stowbay_engine::names::{free_name, join, local_name};
-use stowbay_engine::{Entry, Kind, Listing, PART, TRASH};
+use stowbay_engine::names::{free_name, is_ours, join, local_name};
+use stowbay_engine::{Entry, Kind, Listing};
 
 use crate::Problem;
 use crate::store::{Content, Existing, NewItem};
@@ -99,7 +99,7 @@ pub fn download(entries: &[Entry], from: &str, to: &Path) -> std::io::Result<Con
         read_folder(to)?.iter().filter_map(|path| Some(path.file_name()?.to_string_lossy().to_lowercase())).collect();
     let mut content = Content::default();
     for entry in entries {
-        if entry.name == TRASH || entry.name.starts_with(PART) {
+        if is_ours(&entry.name) {
             continue;
         }
         if matches!(entry.kind, Kind::Link { to_folder: true, .. }) {
@@ -226,8 +226,8 @@ mod tests {
             entry("a?b", Kind::Folder),
             entry("www", link("site", true)),
             entry("config", link(".htaccess", false)),
-            entry(TRASH, Kind::Folder),
-            entry(&format!("{PART}half.txt"), Kind::File),
+            entry(stowbay_engine::TRASH, Kind::Folder),
+            entry(".stowbay-part-half.txt", Kind::File),
         ];
         let content = download(&entries, "/web", &local).unwrap();
         let names: Vec<_> = content

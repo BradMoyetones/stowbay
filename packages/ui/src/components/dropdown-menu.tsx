@@ -5,6 +5,7 @@ import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 
 import { cn } from 'cn';
 import { CheckIcon, ChevronRightIcon } from 'lucide-react';
+import { Kbd } from './kbd';
 
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
     return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -162,16 +163,11 @@ function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<typ
     );
 }
 
-function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<'span'>) {
+function DropdownMenuShortcut({ className, children, ...props }: React.ComponentProps<'span'>) {
     return (
-        <span
-            data-slot="dropdown-menu-shortcut"
-            className={cn(
-                'ml-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground',
-                className
-            )}
-            {...props}
-        />
+        <span data-slot="dropdown-menu-shortcut" className={cn('ml-auto flex pl-4', className)} {...props}>
+            <Kbd>{children}</Kbd>
+        </span>
     );
 }
 

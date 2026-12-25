@@ -37,6 +37,25 @@ export function formatDate(seconds: number): string {
     return day.format(date);
 }
 
+const shortDay = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' });
+
+/** `Hoy, 10:38` or `22 dic, 10:38`: always with the hour. */
+export function formatMoment(seconds: number): string {
+    const date = new Date(seconds * 1000);
+    const text = formatDate(seconds);
+    return text.includes(':')
+        ? text[0].toUpperCase() + text.slice(1)
+        : `${shortDay.format(date)}, ${hour.format(date)}`;
+}
+
+/** `a las 10:38` or `el 22 dic a las 10:38` */
+export function formatTimeOfDay(seconds: number): string {
+    const date = new Date(seconds * 1000);
+    const today = date.toDateString() === new Date().toDateString();
+    const time = hour.format(date);
+    return `${today ? '' : `el ${shortDay.format(date)} `}${time.startsWith('1:') ? 'a la' : 'a las'} ${time}`;
+}
+
 export const formatPermissions = (mode: number) => mode.toString(8).padStart(3, '0');
 
 export function explainPermissions(mode: number): string {
