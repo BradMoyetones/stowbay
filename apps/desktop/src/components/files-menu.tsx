@@ -7,9 +7,21 @@ import {
     ContextMenuShortcut,
     ContextMenuTrigger,
 } from '@stowbay/ui/context-menu';
-import { Download, FolderOpen, FolderPlus, FolderUp, Pencil, RefreshCw, Trash2, Upload } from 'lucide-react';
-import { askToTrash, download, pickAndUpload, selection } from '@/files';
+import {
+    Download,
+    FilePlus,
+    FolderOpen,
+    FolderPlus,
+    FolderUp,
+    Pencil,
+    RefreshCw,
+    TextCursorInput,
+    Trash2,
+    Upload,
+} from 'lucide-react';
+import { askToTrash, canEdit, download, edit, pickAndUpload, selection } from '@/files';
 import { join } from '@/lib/path';
+import { shortcutText } from '@/shortcuts';
 import { refresh, useStore, visit, type Question } from '@/store';
 
 const ask = (question: Question) => useStore.setState({ question });
@@ -43,9 +55,12 @@ function Items() {
                 <ContextMenuItem onSelect={() => ask({ kind: 'newFolder' })}>
                     <FolderPlus /> Nueva carpeta
                 </ContextMenuItem>
+                <ContextMenuItem onSelect={() => ask({ kind: 'newFile' })}>
+                    <FilePlus /> Nuevo archivo
+                </ContextMenuItem>
                 <ContextMenuSeparator />
                 <ContextMenuItem onSelect={() => void refresh()}>
-                    <RefreshCw /> Actualizar <ContextMenuShortcut>F5</ContextMenuShortcut>
+                    <RefreshCw /> Actualizar <ContextMenuShortcut>{shortcutText('refresh')}</ContextMenuShortcut>
                 </ContextMenuItem>
             </>
         );
@@ -55,7 +70,12 @@ function Items() {
         <>
             {alone && entry.folder && (
                 <ContextMenuItem onSelect={() => visit(join(path, entry.name))}>
-                    <FolderOpen /> Abrir <ContextMenuShortcut>Entrar</ContextMenuShortcut>
+                    <FolderOpen /> Abrir <ContextMenuShortcut>{shortcutText('open')}</ContextMenuShortcut>
+                </ContextMenuItem>
+            )}
+            {alone && canEdit(entry) && (
+                <ContextMenuItem onSelect={() => void edit(entry)}>
+                    <Pencil /> Editar <ContextMenuShortcut>{shortcutText('open')}</ContextMenuShortcut>
                 </ContextMenuItem>
             )}
             <ContextMenuItem onSelect={() => void download(entries)}>
@@ -63,12 +83,13 @@ function Items() {
             </ContextMenuItem>
             {alone && (
                 <ContextMenuItem onSelect={() => ask({ kind: 'rename', entry })}>
-                    <Pencil /> Cambiar nombre <ContextMenuShortcut>F2</ContextMenuShortcut>
+                    <TextCursorInput /> Cambiar nombre{' '}
+                    <ContextMenuShortcut>{shortcutText('rename')}</ContextMenuShortcut>
                 </ContextMenuItem>
             )}
             <ContextMenuSeparator />
             <ContextMenuItem variant="destructive" onSelect={() => askToTrash(entries)}>
-                <Trash2 /> Mover a la papelera <ContextMenuShortcut>Supr</ContextMenuShortcut>
+                <Trash2 /> Mover a la papelera <ContextMenuShortcut>{shortcutText('trash')}</ContextMenuShortcut>
             </ContextMenuItem>
         </>
     );

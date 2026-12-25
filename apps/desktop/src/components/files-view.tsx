@@ -5,29 +5,20 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@stowbay/ui/empty';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@stowbay/ui/resizable';
 import { cn } from 'cn';
-import {
-    ArrowLeft,
-    ArrowRight,
-    ChevronRight,
-    Files,
-    Folder,
-    FolderPlus,
-    FolderUp,
-    LoaderCircle,
-    Plus,
-    RefreshCw,
-    TriangleAlert,
-    Upload,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Files, Folder, FolderPlus, FolderUp, Plus, RefreshCw, Upload } from 'lucide-react';
 import { pickAndUpload, upload } from '@/files';
 import { displayName } from '@/lib/format';
-import { ancestors, baseName } from '@/lib/path';
+import { baseName } from '@/lib/path';
 import { explain } from '@/lib/problems';
-import { goBack, goForward, goUp, refresh, useStore, visit } from '@/store';
+import { useShortcuts } from '@/shortcuts';
+import { goBack, goForward, goUp, refresh, useStore } from '@/store';
 import { ConnectionProblem } from './connection-problem';
+import { Crumbs } from './crumbs';
 import { FileDetails } from './file-details';
 import { FileList } from './file-list';
 import { FilesMenu } from './files-menu';
+import { Notice } from './notice';
+import { Working } from './working';
 import { TransfersPanel } from './transfers-panel';
 
 const RETRY = 10_000;
@@ -59,23 +50,13 @@ function NoSites() {
     );
 }
 
-function Working({ text }: { text: string }) {
-    return (
-        <div role="status" className="grid flex-1 place-items-center text-muted-foreground">
-            <span className="flex items-center gap-2.5">
-                <LoaderCircle className="size-4 animate-spin" />
-                {text}
-            </span>
-        </div>
-    );
-}
-
 function Browser() {
     const path = useStore((s) => s.path);
     const state = useStore((s) => s.folders[s.path]);
     const offline = useStore((s) => s.offline);
     const dropping = useStore((s) => s.dropping);
-    useNavigationKeys();
+    useShortcuts({ back: goBack, forward: goForward, up: goUp });
+    useMouseButtons();
     useFileDrop();
     // It comes back by itself when the server or the network do.
     useEffect(() => {
@@ -180,24 +161,10 @@ function PasswordNotSaved() {
     return <Notice text="Tu sistema no dejó guardar la contraseña. Te la pediremos cada vez que abras Stowbay." />;
 }
 
-function Notice({ text }: { text: string }) {
-    return (
-        <div
-            role="status"
-            className="mx-3.5 mt-3 flex shrink-0 items-center gap-3 rounded-xl bg-warning/10 px-3.5 py-2.5 text-[13.5px]"
-        >
-            <TriangleAlert className="size-[17px] shrink-0 text-warning" />
-            {text}
-        </div>
-    );
-}
-
 function Toolbar({ loading }: { loading: boolean }) {
     const path = useStore((s) => s.path);
-    const siteName = useStore((s) => s.site!.name);
     const canGoBack = useStore((s) => s.back.length > 0);
     const canGoForward = useStore((s) => s.forward.length > 0);
-    const steps = ancestors(path);
     return (
         <div className="@container flex h-[53px] shrink-0 items-center gap-1 border-b px-3">
             <Button variant="ghost" size="icon" aria-label="Atrás" disabled={!canGoBack} onClick={goBack}>
@@ -209,27 +176,7 @@ function Toolbar({ loading }: { loading: boolean }) {
             <Button variant="ghost" size="icon" aria-label="Subir un nivel" disabled={path === '/'} onClick={goUp}>
                 <FolderUp />
             </Button>
-            {/* When it does not fit, the start is what gets hidden. */}
-            <nav aria-label="Ruta" className="ml-2.5 flex min-w-0 flex-1 justify-end overflow-hidden">
-                <ol className="mr-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
-                    {steps.map((step, i) => (
-                        <li key={step} className="flex items-center gap-1.5">
-                            {i > 0 && <ChevronRight className="size-[13px] shrink-0" />}
-                            <button
-                                type="button"
-                                aria-current={step === path ? 'page' : undefined}
-                                onClick={() => visit(step)}
-                                className={cn(
-                                    'max-w-60 truncate rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50',
-                                    step === path && 'font-medium text-foreground'
-                                )}
-                            >
-                                {displayName(baseName(step)) || siteName}
-                            </button>
-                        </li>
-                    ))}
-                </ol>
-            </nav>
+            <Crumbs path={path} className="ml-2.5" />
             <Button variant="ghost" size="icon" aria-label="Actualizar" onClick={refresh}>
                 <RefreshCw className={cn(loading && 'animate-spin')} />
             </Button>
@@ -282,28 +229,16 @@ function useFileDrop() {
     }, []);
 }
 
-function useNavigationKeys() {
+/** Those at its side go back and forward. */
+function useMouseButtons() {
     useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            if ((event.target as Element).closest('input, [role=dialog], [role=alertdialog]')) return;
-            if (event.altKey && event.key === 'ArrowLeft') goBack();
-            else if (event.altKey && event.key === 'ArrowRight') goForward();
-            else if (event.key === 'Backspace') goUp();
-            else return;
-            event.preventDefault();
-        };
-        // The side buttons of the mouse.
         const onMouseUp = (event: MouseEvent) => {
             if (event.button === 3) goBack();
             else if (event.button === 4) goForward();
             else return;
             event.preventDefault();
         };
-        window.addEventListener('keydown', onKeyDown);
         window.addEventListener('mouseup', onMouseUp);
-        return () => {
-            window.removeEventListener('keydown', onKeyDown);
-            window.removeEventListener('mouseup', onMouseUp);
-        };
+        return () => window.removeEventListener('mouseup', onMouseUp);
     }, []);
 }

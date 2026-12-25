@@ -1,20 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import type { Entry } from '@stowbay/api';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from 'cn';
 import { ArrowDown, ArrowUp, Link2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
-import { askToTrash, selection } from '@/files';
-import {
-    displayName,
-    formatDate,
-    formatPermissions,
-    formatSize,
-    sortEntries,
-    type Sort,
-    type SortKey,
-} from '@/lib/format';
+import { askToTrash, edit, selection } from '@/files';
+import { displayName, formatDate, formatPermissions, formatSize, sortEntries, type SortKey } from '@/lib/format';
 import { join } from '@/lib/path';
+import { onShortcuts } from '@/shortcuts';
 import { select, useStore, visit } from '@/store';
 import { useTransfers } from '@/transfers';
 import { FileIcon } from './file-icon';
@@ -60,7 +53,7 @@ export function FileList({ entries }: { entries: Entry[] }) {
     const arriving = useArriving(path);
     /** Where the range that Shift makes longer starts. */
     const anchor = useRef<string | null>(null);
-    const [sort, setSort] = useState<Sort>({ key: 'name', descending: false });
+    const sort = useStore((s) => s.sort);
     const rows = useMemo(() => sortEntries(entries, sort), [entries, sort]);
     const box = useRef<HTMLDivElement>(null);
     const typed = useRef({ text: '', at: 0 });
@@ -94,7 +87,7 @@ export function FileList({ entries }: { entries: Entry[] }) {
 
     const onClick = (event: MouseEvent, index: number) =>
         pick(index, { shift: event.shiftKey, toggle: event.ctrlKey || event.metaKey });
-    const open = (entry: Entry) => entry.folder && visit(join(path, entry.name));
+    const open = (entry: Entry) => (entry.folder ? visit(join(path, entry.name)) : edit(entry));
 
     useEffect(() => box.current?.focus(), [path]);
     useEffect(() => {
@@ -110,13 +103,18 @@ export function FileList({ entries }: { entries: Entry[] }) {
         if (index >= 0) pick(index);
     }
 
-    function onKeyDown(event: KeyboardEvent) {
-        if (event.altKey) return;
-        if (event.ctrlKey || event.metaKey) {
-            if (event.key.toLowerCase() !== 'a') return;
-            useStore.setState({ selected: new Set(rows.map((entry) => entry.name)) });
-            return event.preventDefault();
-        }
+    const shortcuts = onShortcuts({
+        open: () => rows[current] && open(rows[current]),
+        trash: () => askToTrash(selection()),
+        rename: () => {
+            const [entry, other] = selection();
+            if (entry && !other) useStore.setState({ question: { kind: 'rename', entry } });
+        },
+        selectAll: () => useStore.setState({ selected: new Set(rows.map((entry) => entry.name)) }),
+    });
+    function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+        shortcuts(event);
+        if (event.nativeEvent.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
         const page = Math.floor((box.current?.clientHeight ?? 0) / ROW) - 1;
         const shift = event.shiftKey;
         const moves: Record<string, () => unknown> = {
@@ -126,12 +124,6 @@ export function FileList({ entries }: { entries: Entry[] }) {
             PageUp: () => pick(current - page, { shift }),
             Home: () => pick(0, { shift }),
             End: () => pick(rows.length - 1, { shift }),
-            Enter: () => rows[current] && open(rows[current]),
-            Delete: () => askToTrash(selection()),
-            F2: () => {
-                const [entry, other] = selection();
-                if (entry && !other) useStore.setState({ question: { kind: 'rename', entry } });
-            },
         };
         if (moves[event.key]) moves[event.key]();
         else if (event.key.length === 1) find(event.key);
@@ -168,7 +160,9 @@ export function FileList({ entries }: { entries: Entry[] }) {
                                 <button
                                     type="button"
                                     className="flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                                    onClick={() => setSort({ key, descending: active && !sort.descending })}
+                                    onClick={() =>
+                                        useStore.setState({ sort: { key, descending: active && !sort.descending } })
+                                    }
                                 >
                                     {title}
                                     {active && (key !== 'name' || sort.descending) && <Arrow className="size-3" />}
@@ -212,7 +206,7 @@ export function FileList({ entries }: { entries: Entry[] }) {
                                     )}
                                     onClick={(event) => onClick(event, index)}
                                     onContextMenu={() => !active && pick(index)}
-                                    onDoubleClick={() => open(entry)}
+                                    onDoubleClick={() => void open(entry)}
                                 >
                                     <div role="gridcell" className="flex min-w-0 flex-1 items-center gap-2.5">
                                         <FileIcon entry={entry} />

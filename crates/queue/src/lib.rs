@@ -12,6 +12,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use stowbay_engine::names::join;
 use stowbay_engine::{Entry, Kind as EntryKind, Listing, Server, path_before_trash};
+use stowbay_history::History;
 use tokio::runtime::Handle;
 use tokio::task::spawn_blocking;
 
@@ -101,15 +102,16 @@ pub struct Report {
 pub struct Queue(Arc<Shared>);
 
 impl Queue {
-    /// `servers` says how to connect to a site, or why it is not possible. `report` is called when something changes,
-    /// a few times a second at most.
+    /// What uploads replace goes to `history`. `servers` says how to connect to a site, or why it is not possible.
+    /// `report` is called when something changes, a few times a second at most.
     pub fn open(
         path: &Path,
         runtime: Handle,
+        history: Arc<History>,
         servers: impl Fn(i64) -> std::result::Result<Server, Problem> + Send + Sync + 'static,
         report: impl Fn(Report) + Send + Sync + 'static,
     ) -> Result<Self> {
-        let shared = Arc::new(Shared::new(Store::open(path)?, runtime.clone(), Box::new(servers)));
+        let shared = Arc::new(Shared::new(Store::open(path)?, runtime.clone(), history, Box::new(servers)));
         runtime.spawn(shared.clone().report(report));
         Ok(Self(shared))
     }
@@ -173,7 +175,7 @@ impl Queue {
         let name = last(path);
         // What was in the trash is known by the name it had.
         let name = &path_before_trash(&name).map_or(name, |path| last(&path));
-        let server = worker::address(server);
+        let server = server.address();
         let new = NewTransfer { site, server: &server, kind, name, roots: content.items.len(), folder, existing };
         let id = self.0.change(Some(site), |store| store.add(&new, &content))?;
         Ok(Some(id))

@@ -12,7 +12,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 stowbay-database = { path = "../../../crates/database" }
+stowbay-editor = { path = "../../../crates/editor" }
 stowbay-engine = { path = "../../../crates/engine" }
+stowbay-history = { path = "../../../crates/history" }
 stowbay-queue = { path = "../../../crates/queue" }
 keyring = "4.2"
 rusqlite = { version = "0.40", features = ["bundled"] }

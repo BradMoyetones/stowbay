@@ -10,6 +10,7 @@ import {
     type Trash,
 } from '@stowbay/api';
 import { create } from 'zustand';
+import type { Sort } from './lib/format';
 import { parent } from './lib/path';
 
 const LAST_SITE = 'lastSite';
@@ -29,12 +30,20 @@ export type Question =
     /** `reason`, if it is because the trash could not be used. */
     | { kind: 'forever'; folder: string; names: string[]; titles?: string[]; reason?: ApiError }
     | { kind: 'taken'; folder: string; names: string[]; answer: (existing: Existing) => void }
+    | { kind: 'newFile' }
+    /** Closing a file with changes, by its id. */
+    | { kind: 'unsaved'; doc: number }
+    /** A character that the encoding of the file does not have. */
+    | { kind: 'encoding'; doc: number; character: string }
     | { kind: 'close' };
 
 export type Section = 'files' | 'transfers' | 'backups' | 'trash';
 
 interface State {
     section: Section;
+    /** The open file that is on screen in the files section. Null is the folder. */
+    tab: number | null;
+    sort: Sort;
     /** Null until they are read. */
     sites: Site[] | null;
     site: Site | null;
@@ -65,6 +74,7 @@ interface State {
 const only = (name?: string | null) => ({ selected: new Set(name ? [name] : []), current: name ?? null });
 
 const NO_CONNECTION = {
+    tab: null,
     problem: null,
     passwordLost: false,
     latency: 0,
@@ -81,6 +91,7 @@ const NO_CONNECTION = {
 
 export const useStore = create<State>(() => ({
     section: 'files',
+    sort: { key: 'name', descending: false },
     sites: null,
     site: null,
     status: 'connecting',
@@ -199,6 +210,7 @@ function show(path: string, history: Pick<State, 'back' | 'forward'>, selected?:
 
 export function visit(path: string, selected?: string) {
     const { path: from, back } = get();
+    set({ tab: null });
     if (path !== from) show(path, { back: [...back, from], forward: [] }, selected);
 }
 

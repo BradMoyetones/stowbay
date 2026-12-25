@@ -1,17 +1,18 @@
 import type { ReactNode } from 'react';
 import type { Entry } from '@stowbay/api';
 import { Button } from '@stowbay/ui/button';
-import { Download } from 'lucide-react';
-import { download } from '@/files';
+import { Download, Pencil } from 'lucide-react';
+import { canEdit, download, edit } from '@/files';
 import { count, displayName, explainPermissions, formatDate, formatPermissions, formatSize } from '@/lib/format';
-import { baseName } from '@/lib/path';
+import { baseName, join } from '@/lib/path';
 import { useStore } from '@/store';
 import { FileIcon } from './file-icon';
+import { Versions } from './versions';
 
 /** What is selected or, without anything, the open folder. */
 export function FileDetails({ entries }: { entries: Entry[] }) {
     const path = useStore((s) => s.path);
-    const siteName = useStore((s) => s.site!.name);
+    const { id: site, name: siteName } = useStore((s) => s.site!);
     const selected = useStore((s) => s.selected);
     const chosen = entries.filter((e) => selected.has(e.name));
     const [entry] = chosen;
@@ -62,7 +63,22 @@ export function FileDetails({ entries }: { entries: Entry[] }) {
         facts.push(['Permisos', `${formatPermissions(entry.permissions)}, ${explainPermissions(entry.permissions)}`]);
     }
     return (
-        <Details icon={entry} title={displayName(entry.name)} subtitle={folderName} facts={facts}>
+        <Details
+            icon={entry}
+            title={displayName(entry.name)}
+            subtitle={folderName}
+            facts={facts}
+            versions={
+                entry.kind === 'file' && (
+                    <Versions key={entry.name} site={site!} path={join(path, entry.name)} fresh={entry} />
+                )
+            }
+        >
+            {canEdit(entry) && (
+                <Button variant="secondary" className="flex-1" onClick={() => void edit(entry)}>
+                    <Pencil className="size-[15px]" /> Editar
+                </Button>
+            )}
             {buttons}
         </Details>
     );
@@ -73,6 +89,7 @@ function Details(props: {
     title: string;
     subtitle: string;
     facts: [string, string][];
+    versions?: ReactNode;
     children?: ReactNode;
 }) {
     return (
@@ -93,6 +110,7 @@ function Details(props: {
                     </div>
                 ))}
             </dl>
+            {props.versions}
         </aside>
     );
 }

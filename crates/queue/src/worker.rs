@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use stowbay_engine::names::split;
-use stowbay_engine::{Connection, Error, Server, local_part, remote_part};
+use stowbay_engine::{Connection, Error, Look, Server, local_part, remote_part};
+use stowbay_history::{History, LIMIT, Place};
 use tokio::fs;
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
@@ -35,6 +36,7 @@ type Servers = Box<dyn Fn(i64) -> Result<Server, Problem> + Send + Sync>;
 
 pub struct Shared {
     state: Mutex<Inner>,
+    history: Arc<History>,
     servers: Servers,
     changed: Notify,
     runtime: Handle,
@@ -117,15 +119,10 @@ async fn remove(path: &Path) -> Result<(), Error> {
     }
 }
 
-/// Tells apart one server from another, to never send there what was for here.
-pub fn address(server: &Server) -> String {
-    format!("{}@{}:{}", server.user, server.host, server.port)
-}
-
 impl Shared {
-    pub fn new(store: Store, runtime: Handle, servers: Servers) -> Self {
+    pub fn new(store: Store, runtime: Handle, history: Arc<History>, servers: Servers) -> Self {
         let state = Inner { store, sites: HashMap::new(), active: HashMap::new(), touched: HashSet::new() };
-        Self { state: Mutex::new(state), servers, changed: Notify::new(), runtime }
+        Self { state: Mutex::new(state), history, servers, changed: Notify::new(), runtime }
     }
 
     pub fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -311,7 +308,7 @@ impl Shared {
 
     async fn connect(self: &Arc<Self>, item: &Item) -> Result<Connection, Failure> {
         let server = (self.servers)(item.site).map_err(Failure::Site)?;
-        if address(&server) != item.server {
+        if server.address() != item.server {
             return Err(Failure::Transfer(Problem::new("serverChanged")));
         }
         let connection = Connection::open(&server).await.map_err(Failure::NoConnection)?;
@@ -387,10 +384,42 @@ impl Shared {
                 Err(e) => return Err(e.into()),
             }
         }
-        self.begin(item, &version, resume, done)?;
         let replaces = item.existing == Existing::Replace;
-        connection.upload(Path::new(&item.source), target, replaces, item.mode, resume, done).await?;
+        let seen = if replaces { connection.look(target).await? } else { Look::default() };
+        if replaces && !self.keep(connection, item, size, seen).await? {
+            return Ok(Done::Files(1));
+        }
+        self.begin(item, &version, resume, done)?;
+        connection.upload(Path::new(&item.source), target, item.mode, resume, done).await?;
+        if replaces {
+            // Someone may have saved it while this one was on its way.
+            let now = connection.look(target).await?;
+            if now.differs(&seen) {
+                self.keep(connection, item, size, now).await?;
+            }
+        }
+        connection.place(target, replaces).await?;
         Ok(Done::Files(1))
+    }
+
+    /// Keeps in the history what an upload is going to replace. Returns whether it is still needed: it may be the same.
+    async fn keep(&self, connection: &mut Connection, item: &Item, size: u64, there: Look) -> Result<bool, Failure> {
+        if there.size.is_none_or(|there| there > LIMIT) {
+            return Ok(true);
+        }
+        let old = match connection.read(&item.target).await {
+            Ok(old) => old,
+            // It does not let it be read, but maybe it does let it be replaced.
+            Err(Error::Refused(_)) => return Ok(true),
+            Err(e) => return Err(e.into()),
+        };
+        let new = if size > LIMIT { None } else { Some(fs::read(&item.source).await.map_err(Error::Io)?) };
+        if new.as_ref() == Some(&old) {
+            return Ok(false);
+        }
+        let place = Place { site: item.site, server: &item.server, path: &item.target };
+        let kept = self.history.keep(&place, &old, new.as_deref());
+        kept.map(|()| true).map_err(|e| Failure::Transfer(Problem { code: "history".into(), detail: e.to_string() }))
     }
 
     async fn download(&self, connection: &mut Connection, item: &Item, done: &AtomicU64) -> Result<Done, Failure> {

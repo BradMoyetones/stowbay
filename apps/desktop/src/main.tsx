@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from 'next-themes';
 import { App } from '@/app';
 import { ErrorBoundary } from '@/components/error-boundary';
-import { refresh, start } from '@/store';
+import { start } from '@/store';
 import { watchTransfers } from '@/transfers';
 import './index.css';
 
@@ -12,12 +12,12 @@ const SCRIPT = { type: 'application/json' };
 
 // What the browser does with these belongs to a web page: reloading would lose the connection, and its menu is of no use.
 window.addEventListener('keydown', (event) => {
-    if (event.key !== 'F5' && !((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r')) return;
-    event.preventDefault();
-    void refresh();
+    const key = event.ctrlKey || event.metaKey ? event.key.toLowerCase() : '';
+    // To save and to print the page.
+    if (event.key === 'F5' || ['r', 's', 'p'].includes(key)) event.preventDefault();
 });
 window.addEventListener('contextmenu', (event) => {
-    const editable = (event.target as Element).closest('input, textarea');
+    const editable = (event.target as Element).closest('input, textarea, .cm-content');
     if (!editable && !window.getSelection()?.toString()) event.preventDefault();
 });
 

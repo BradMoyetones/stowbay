@@ -4,6 +4,7 @@ import { cn } from 'cn';
 import { Copy, Minus, Square, X } from 'lucide-react';
 import { useStore } from '@/store';
 import { SiteSwitcher } from './site-switcher';
+import { Tabs } from './tabs';
 
 export function TitleBar() {
     const hasSite = useStore((s) => !!s.site);
@@ -15,6 +16,7 @@ export function TitleBar() {
         >
             <Logo />
             {hasSite ? <SiteSwitcher /> : <span className="pointer-events-none font-medium">Stowbay</span>}
+            {hasSite && <Tabs />}
             {!isMac && <WindowControls />}
         </header>
     );
@@ -46,7 +48,7 @@ function WindowControls() {
     const run = (action: Promise<void>) => void action.catch(console.error);
     const Size = maximized ? Copy : Square;
     return (
-        <div className="ml-auto flex self-stretch text-muted-foreground">
+        <div className="ml-auto flex shrink-0 self-stretch text-muted-foreground">
             <button type="button" aria-label="Minimizar" className={CONTROL} onClick={() => run(appWindow.minimize())}>
                 <Minus className="size-[15px]" strokeWidth={1.75} />
             </button>

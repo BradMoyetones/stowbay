@@ -23,7 +23,9 @@
 }
 
 @theme inline {
-    --font-sans: 'Geist Variable', 'Segoe UI', system-ui, sans-serif;
+    /* Both travel inside the app: see the imports of index.css. */
+    --font-sans: 'Geist Variable', sans-serif;
+    --font-mono: 'Cascadia Code Variable', monospace;
     --color-background: var(--background);
     --color-foreground: var(--foreground);
     --color-card: var(--card);
@@ -89,6 +91,11 @@
     --sidebar-accent-foreground: oklch(0.2071 0.0076 248.19);
     --sidebar-border: oklch(0.9162 0.0077 241.67);
     --sidebar-ring: oklch(0.5188 0.1026 231.72);
+    --code-keyword: oklch(0.4925 0.23 311.11);
+    --code-string: oklch(0.5124 0.13 152.66);
+    --code-comment: oklch(0.5182 0.0214 258.37);
+    --code-function: oklch(0.4909 0.22 262.84);
+    --code-variable: oklch(0.4991 0.1135 63.31);
 }
 
 .dark {
@@ -120,4 +127,9 @@
     --sidebar-accent-foreground: oklch(0.967 0.0029 264.54);
     --sidebar-border: oklch(1 0 0 / 9%);
     --sidebar-ring: oklch(0.7816 0.1124 227.59);
+    --code-keyword: oklch(0.7227 0.185 311.06);
+    --code-string: oklch(0.8292 0.15 145.82);
+    --code-comment: oklch(0.6581 0.0196 261.32);
+    --code-function: oklch(0.7141 0.145 264.28);
+    --code-variable: oklch(0.8439 0.124 71.7);
 }

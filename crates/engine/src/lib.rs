@@ -2,6 +2,7 @@
 
 mod certificate;
 mod connection;
+mod edit;
 mod encoding;
 mod error;
 mod listing;
@@ -12,8 +13,9 @@ mod trash;
 
 pub use certificate::Fingerprint;
 pub use connection::{Connection, Server};
+pub use edit::{Fetched, Look};
 pub use error::{Error, Result};
 pub use listing::{Entry, Kind, Listing};
 pub use session::Session;
-pub use transfer::{PART, local_part, remote_part};
+pub use transfer::{local_part, remote_part};
 pub use trash::{TRASH, Trashed, path_before_trash};

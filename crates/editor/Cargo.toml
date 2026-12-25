@@ -1,0 +1,17 @@
+[package]
+name = "stowbay-editor"
+version = "0.0.0"
+description = "Opens a text of a server and saves it without changing anything else. It knows nothing about the interface."
+authors = ["Brad Moyetones"]
+license = "GPL-3.0-only"
+edition = "2024"
+publish = false
+
+[dependencies]
+stowbay-engine = { path = "../engine" }
+stowbay-history = { path = "../history" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
