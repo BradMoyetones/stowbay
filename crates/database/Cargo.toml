@@ -1,0 +1,11 @@
+[package]
+name = "stowbay-database"
+version = "0.0.0"
+description = "Opens the databases of Stowbay and brings them up to date."
+authors = ["Brad Moyetones"]
+license = "GPL-3.0-only"
+edition = "2024"
+publish = false
+
+[dependencies]
+rusqlite = { version = "0.40", features = ["bundled"] }

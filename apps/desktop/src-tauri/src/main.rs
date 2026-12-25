@@ -3,11 +3,14 @@
 
 mod commands;
 mod error;
+mod files;
 mod passwords;
 mod sites;
+mod transfers;
 
-use tauri::Manager;
+use stowbay_queue::Queue;
 use tauri::webview::PageLoadEvent;
+use tauri::{Emitter, Manager};
 
 fn main() {
     tauri::Builder::default()
@@ -19,6 +22,7 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_dialog::init())
         // The window starts hidden: it is shown once the page has its theme, so it does not flash white.
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
@@ -28,7 +32,16 @@ fn main() {
         .setup(|app| {
             let folder = app.path().app_data_dir()?;
             std::fs::create_dir_all(&folder)?;
-            app.manage(commands::App::new(sites::Sites::open(&folder.join("stowbay.db"))?));
+            let (asking, telling) = (app.handle().clone(), app.handle().clone());
+            let queue = Queue::open(
+                &folder.join("queue.db"),
+                tauri::async_runtime::handle().inner().clone(),
+                move |site| asking.state::<commands::App>().server(site).map_err(|e| e.problem()),
+                move |report| {
+                    let _ = telling.emit("queue", report);
+                },
+            )?;
+            app.manage(commands::App::new(sites::Sites::open(&folder.join("stowbay.db"))?, queue));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -37,6 +50,21 @@ fn main() {
             commands::delete_site,
             commands::connect,
             commands::list_folder,
+            files::upload,
+            files::download,
+            files::trash,
+            files::list_trash,
+            files::restore,
+            files::delete_forever,
+            files::rename,
+            files::make_folder,
+            files::reveal,
+            transfers::list_transfers,
+            transfers::pause_transfers,
+            transfers::resume_transfers,
+            transfers::retry_transfer,
+            transfers::remove_transfers,
+            transfers::list_failures,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Stowbay");

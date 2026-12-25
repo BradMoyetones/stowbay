@@ -1,30 +1,22 @@
 import { cn } from 'cn';
-import { ArchiveRestore, ArrowUpDown, Files, type LucideIcon } from 'lucide-react';
-
-import { useStore } from '@/store';
+import { ArchiveRestore, ArrowUpDown, Files, Trash2, type LucideIcon } from 'lucide-react';
+import { useStore, type Section } from '@/store';
+import { isPending, useTransfers } from '@/transfers';
 import { ConnectionCard } from './connection-card';
 import { FolderTree } from './folder-tree';
 
-export type Section = 'files' | 'transfers' | 'backups';
-
-export const SECTIONS: Record<Section, { name: string; icon: LucideIcon; empty?: { title: string; text: string } }> = {
-    files: {
-        name: 'Archivos',
-        icon: Files,
-    },
-    transfers: {
-        name: 'Transferencias',
-        icon: ArrowUpDown,
-        empty: { title: 'No hay nada en camino', text: 'Aquí verás lo que subes y lo que bajas.' },
-    },
-    backups: {
-        name: 'Copias de seguridad',
-        icon: ArchiveRestore,
-        empty: { title: 'Todavía no hay copias', text: 'Aquí verás las copias de tus sitios.' },
-    },
+const SECTIONS: Record<Section, { name: string; icon: LucideIcon }> = {
+    files: { name: 'Archivos', icon: Files },
+    transfers: { name: 'Transferencias', icon: ArrowUpDown },
+    backups: { name: 'Copias de seguridad', icon: ArchiveRestore },
+    trash: { name: 'Papelera', icon: Trash2 },
 };
 
-export function Sidebar({ section, onSelect }: { section: Section; onSelect: (section: Section) => void }) {
+const go = (section: Section) => useStore.setState({ section });
+
+export function Sidebar() {
+    const section = useStore((s) => s.section);
+    const pending = useTransfers((s) => s.transfers.filter(isPending).length);
     const site = useStore((s) => s.site);
     const connected = useStore((s) => s.status === 'connected');
     return (
@@ -38,7 +30,7 @@ export function Sidebar({ section, onSelect }: { section: Section; onSelect: (se
                             key={id}
                             type="button"
                             aria-current={active ? 'page' : undefined}
-                            onClick={() => onSelect(id)}
+                            onClick={() => go(id)}
                             className={cn(
                                 'flex h-[34px] shrink-0 items-center gap-2.5 rounded-lg px-2.5 font-medium outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/50',
                                 active
@@ -51,6 +43,11 @@ export function Sidebar({ section, onSelect }: { section: Section; onSelect: (se
                                 strokeWidth={1.75}
                             />
                             <span className="truncate">{name}</span>
+                            {id === 'transfers' && pending > 0 && (
+                                <span className="ml-auto rounded-full bg-secondary px-[7px] py-0.5 text-[11px] leading-[14px] font-semibold text-secondary-foreground tabular-nums">
+                                    {pending}
+                                </span>
+                            )}
                         </button>
                     );
                 })}
@@ -59,7 +56,7 @@ export function Sidebar({ section, onSelect }: { section: Section; onSelect: (se
                 <>
                     <h2 className="px-2.5 pt-[18px] pb-2 text-xs font-medium text-muted-foreground">Carpetas</h2>
                     {/* Going to a folder from another section shows the files. */}
-                    <div className="flex min-h-0 flex-1 flex-col" onClick={() => onSelect('files')}>
+                    <div className="flex min-h-0 flex-1 flex-col" onClick={() => go('files')}>
                         <FolderTree key={site.id} />
                     </div>
                 </>

@@ -1,0 +1,19 @@
+[package]
+name = "stowbay-queue"
+version = "0.0.0"
+description = "Transfers of Stowbay: they survive a lost connection and a closed app. It knows nothing about the interface."
+authors = ["Brad Moyetones"]
+license = "GPL-3.0-only"
+edition = "2024"
+publish = false
+
+[dependencies]
+stowbay-database = { path = "../database" }
+stowbay-engine = { path = "../engine" }
+rusqlite = { version = "0.40", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread"] }

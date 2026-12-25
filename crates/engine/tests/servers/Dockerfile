@@ -6,6 +6,7 @@ RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq 
  && mkdir -p /home/demo/many /home/demo/site && (cd /home/demo/many && seq -f 'file%05g.txt' 1 12000 | xargs touch) \
  && (cd /home/demo/site && for i in $(seq 1 200); do head -c 4096 /dev/urandom > f$i.bin; done) && ln -s site /home/demo/www && ln -s .htaccess /home/demo/config && touch /home/demo/.htaccess \
  && mkdir '/home/demo/raro [1] *' && echo hola > "/home/demo/raro [1] */$(printf 'men\372.txt')" && chown -hR demo:demo /home/demo
+RUN mkdir /home/demo/locked && ln -s ../site /home/demo/locked/link
 COPY vsftpd.conf proftpd.conf start.sh /lab/
 RUN sed -i 's/\r$//' /lab/* && chmod +x /lab/start.sh
 CMD ["/lab/start.sh"]

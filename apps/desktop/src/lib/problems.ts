@@ -13,6 +13,13 @@ const MESSAGES: Record<ApiError['code'], string> = {
     keychain: 'No se pudo usar el llavero del sistema.',
     database: 'No se pudieron leer los datos guardados.',
     noSite: 'El sitio ya no está conectado.',
+    tooMany: 'El servidor no admite más conexiones por ahora.',
+    incomplete: 'El archivo no llegó completo.',
+    incompleteList: 'El servidor no enseñó todo lo que hay en esta carpeta: puede faltar algo.',
+    pathTooLong: 'La ruta es demasiado larga para la papelera.',
+    taken: 'Ya hay algo con ese nombre en esta carpeta.',
+    badName: 'Ese nombre no sirve para un servidor.',
+    serverChanged: 'El sitio ahora apunta a otro servidor.',
     unexpected: 'Pasó algo que no esperábamos.',
 };
 

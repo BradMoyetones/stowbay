@@ -5,10 +5,15 @@ mod connection;
 mod encoding;
 mod error;
 mod listing;
+pub mod names;
 mod session;
+mod transfer;
+mod trash;
 
 pub use certificate::Fingerprint;
 pub use connection::{Connection, Server};
 pub use error::{Error, Result};
 pub use listing::{Entry, Kind, Listing};
 pub use session::Session;
+pub use transfer::{PART, local_part, remote_part};
+pub use trash::{TRASH, Trashed, path_before_trash};
