@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use stowbay_engine::names::join;
-use stowbay_engine::{Connection, Listing, Problem, Server};
+use stowbay_engine::{Listing, Problem, Server};
 use stowbay_history::{History, Place};
 use stowbay_queue::{Existing, Queue, Restored, Root, State, Transfer};
 use tokio::runtime::Handle;
@@ -77,14 +77,14 @@ fn tree(folder: &Path) -> Vec<(String, Option<Vec<u8>>)> {
 }
 
 async fn upload(queue: &Queue, server: &Server, path: PathBuf, to: &str, existing: Existing) {
-    let listing = Connection::open(server).await.unwrap().list(to).await.unwrap();
+    let listing = connect(server).await.list(to).await.unwrap();
     queue.upload(SITE, server, vec![path], to, listing, existing).await.unwrap().unwrap();
 }
 
 /// A tree goes up, survives being paused, closed and opened again, comes down the same, and is deleted.
 async fn there_and_back(port: u16) {
     let server = trusted_server(port).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "queue").await;
     let web = local.join("web");
     for folder in ["a b/[1]/empty", "wp-content/plugins", "wp-content/uploads/2025"] {
@@ -172,7 +172,7 @@ async fn cuts_do_not_damage_anything() {
     let direct = trusted_server(2121).await;
     let (port, line) = proxy(2121).await;
     let server = Server { port, ..direct.clone() };
-    let mut connection = Connection::open(&direct).await.unwrap();
+    let mut connection = connect(&direct).await;
     let (local, remote) = workplace(&mut connection, "cuts").await;
     let web = local.join("web");
     fs::create_dir(&web).unwrap();
@@ -223,7 +223,7 @@ fn lock(path: &Path, locked: bool) -> Option<fs::File> {
 #[ignore = "needs the FTP servers"]
 async fn an_edited_file_starts_again() {
     let server = trusted_server(2121).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "edited").await;
     let (file, there) = (local.join("big.bin"), join(&remote, "big.bin"));
     fs::write(&file, content(30 << 20)).unwrap();
@@ -255,7 +255,7 @@ async fn an_edited_file_starts_again() {
 #[ignore = "needs the FTP servers"]
 async fn what_is_replaced_is_kept() {
     let server = trusted_server(2122).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "kept").await;
     let (web, there) = (local.join("web"), join(&remote, "web"));
     fs::create_dir(&web).unwrap();
@@ -300,7 +300,7 @@ async fn what_is_replaced_is_kept() {
 #[ignore = "needs the FTP servers"]
 async fn names_that_only_differ_in_case_do_not_mix() {
     let server = trusted_server(2123).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "case").await;
     let contents = [content(5 << 20), content((5 << 20) + 9).split_off(9)];
     let (queue, _) = open(&local.join("queue.db"), &server);
@@ -324,7 +324,7 @@ async fn names_that_only_differ_in_case_do_not_mix() {
 #[ignore = "needs the FTP servers"]
 async fn cancelling_leaves_nothing_behind() {
     let server = trusted_server(2122).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "cancel").await;
     let big = local.join("big.bin");
     fs::write(&big, content(40 << 20)).unwrap();
@@ -349,7 +349,7 @@ async fn cancelling_leaves_nothing_behind() {
 #[ignore = "needs the FTP servers"]
 async fn failures_are_told_and_tried_again() {
     let server = trusted_server(2123).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "fail").await;
     fs::write(local.join("a.txt"), "a").unwrap();
     fs::write(local.join("b.txt"), "b").unwrap();
@@ -386,7 +386,7 @@ async fn failures_are_told_and_tried_again() {
 async fn restoring_makes_the_folders_again() {
     for port in [2121, 2122, 2123] {
         let server = trusted_server(port).await;
-        let mut connection = Connection::open(&server).await.unwrap();
+        let mut connection = connect(&server).await;
         let (local, remote) = workplace(&mut connection, "restore").await;
         write(&mut connection, &join(&remote, "here.php"), b"broken").await;
         let (queue, _) = open(&local.join("queue.db"), &server);

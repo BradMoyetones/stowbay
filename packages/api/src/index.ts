@@ -8,9 +8,10 @@ import { sites } from './sites';
 import { system } from './system';
 import { transfers } from './transfers';
 import { trash } from './trash';
+import { updates } from './updates';
 import { versions } from './versions';
 
-export const api = { sites, files, trash, editor, versions, transfers, backups, settings, system };
+export const api = { sites, files, trash, editor, versions, transfers, backups, settings, updates, system };
 
 export { toApiError, type ApiError } from './errors';
 export { isMac } from './system';
@@ -34,4 +35,5 @@ export type { Connected, Site } from './sites';
 export type { Place } from './system';
 export type { QueueReport, Transfer } from './transfers';
 export type { Trash, Trashed } from './trash';
+export type { NewVersion } from './updates';
 export type { Version } from './versions';

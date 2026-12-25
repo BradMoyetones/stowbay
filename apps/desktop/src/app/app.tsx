@@ -10,6 +10,7 @@ import { check } from '@/modules/editor/sync';
 import { FilesView } from '@/modules/files/components/files-view';
 import { FilesQuestions } from '@/modules/files/components/questions';
 import { refresh } from '@/modules/files/store';
+import { LeavingQuestion } from '@/modules/leaving/components/question';
 import { SettingsView } from '@/modules/settings/components/settings-view';
 import { SiteDialog } from '@/modules/sites/components/site-dialog';
 import { PANEL_ROWS } from '@/modules/transfers/components/transfers-panel';
@@ -17,11 +18,12 @@ import { TransfersView } from '@/modules/transfers/components/transfers-view';
 import { isPending, useTransfers } from '@/modules/transfers/store';
 import { TrashQuestions } from '@/modules/trash/components/questions';
 import { TrashView } from '@/modules/trash/components/trash-view';
+import { NotesView } from '@/modules/updates/components/notes-view';
 import { goTo, useNavigation } from '@/shared/navigation';
 import { useShortcuts } from '@/shared/shortcuts';
-import { CloseApp } from './close-app';
 import { Sidebar } from './sidebar';
 import { TitleBar } from './title-bar';
+import { useCloseApp } from './use-close-app';
 
 /** What is on screen: each section, and the questions over it. */
 export function App() {
@@ -33,6 +35,7 @@ export function App() {
     // Above the transfers panel, with its rows, or above the status bar of the editor.
     const panel = section === 'files' && !doc && pending ? 55 + 32 * Math.min(pending, PANEL_ROWS) : 0;
     const bottom = 24 + (doc ? 37 : panel);
+    useCloseApp();
     useShortcuts({
         refresh: () => (doc ? void check(doc.id) : refresh()),
         settings: () => goTo('settings'),
@@ -54,6 +57,7 @@ export function App() {
                             {section === 'trash' && <TrashView />}
                             {section === 'backups' && <BackupsView />}
                             {section === 'settings' && <SettingsView />}
+                            {section === 'notes' && <NotesView />}
                         </main>
                     </div>
                 </ResizablePanel>
@@ -63,7 +67,7 @@ export function App() {
             <TrashQuestions />
             <EditorQuestions />
             <BackupsQuestions />
-            <CloseApp />
+            <LeavingQuestion />
             <Toaster theme={light ? 'light' : 'dark'} position="bottom-right" offset={{ bottom, right: 24 }} />
         </div>
     );

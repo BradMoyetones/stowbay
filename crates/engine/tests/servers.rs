@@ -6,12 +6,15 @@ mod common;
 
 use std::fs;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::time::{Duration, SystemTime};
 
 use common::*;
 use stowbay_engine::{Connection, Entry, Error, Fingerprint, Kind, Listing, Result, Server, Session, TRASH};
 use stowbay_engine::{local_part, names, remote_part};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpListener;
 use tokio::time::timeout;
 
 const VSFTPD: u16 = 2121;
@@ -31,7 +34,7 @@ async fn transfers(port: u16) {
         Err(Error::UntrustedCertificate(found)) if Some(found) == server.trusted
     ));
 
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let content = |i: usize| vec![i as u8; i * 10_000];
     for i in 0..TRANSFERS {
         let done = AtomicU64::new(0);
@@ -71,7 +74,7 @@ async fn browsing(port: u16) {
     assert_eq!(find(&listing, "config").permissions, Some(0o644));
 
     // The server is in another time zone, and what it says must match the clock of this computer.
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     write(&mut connection, "just-now.txt", b"now").await;
     let listing = session.list(&format!("{home}/")).await.unwrap();
     let modified = find(&listing, "just-now.txt").modified;
@@ -98,7 +101,7 @@ async fn browsing(port: u16) {
     assert!(connection.list(&closed).await.unwrap().entries.is_empty());
     write(&mut connection, &format!("{closed}/inside.txt"), b"x").await;
     connection.set_permissions(&closed, 0o300).await.unwrap();
-    let mut other = Connection::open(&server).await.unwrap();
+    let mut other = connect(&server).await;
     for connection in [&mut connection, &mut other] {
         let listed = connection.list(&closed).await;
         assert!(matches!(listed, Err(Error::Unlisted | Error::Refused(_))), "{listed:?}");
@@ -141,7 +144,7 @@ async fn files_arrive_whole(port: u16) {
     const SIZE: usize = 24 << 20;
     const HALF: u64 = SIZE as u64 / 2;
     let server = trusted_server(port).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "whole").await;
     let (here, there) = (local.join("big.php"), format!("{remote}/big [1].php"));
     let (old, new) = (b"the old one".to_vec(), content(SIZE));
@@ -150,7 +153,7 @@ async fn files_arrive_whole(port: u16) {
 
     let done = AtomicU64::new(0);
     cut_at(HALF, &done, upload(&mut connection, &here, &there, true, Some(0o640), false, &done)).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     assert!(read(&mut connection, &there).await.unwrap() == old, "half a file took the place of the good one");
     upload(&mut connection, &here, &there, true, Some(0o640), true, &done).await.unwrap();
     assert_eq!(done.load(Relaxed), SIZE as u64);
@@ -163,7 +166,7 @@ async fn files_arrive_whole(port: u16) {
     let part = local_part(&to, 7);
     cut_at(HALF, &done, connection.download(&there, &to, &part, SIZE as u64, false, &done)).await;
     assert!(!to.exists());
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     // Something took the name meanwhile: it is not touched.
     fs::write(&to, "mine").unwrap();
     let saved = connection.download(&there, &to, &part, SIZE as u64, true, &done).await.unwrap();
@@ -213,7 +216,7 @@ async fn files_arrive_whole(port: u16) {
 /// Whatever it is, it goes to the trash whole and comes back to where it was.
 async fn trash_and_back(port: u16) {
     let server = trusted_server(port).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (_, remote) = workplace(&mut connection, "trash").await;
     let mut session = Session::open(server).await.unwrap();
     let odd = format!("{remote}/100% a_b [1]");
@@ -256,7 +259,7 @@ async fn trash_and_back(port: u16) {
 /// Everything inside a folder goes, and nothing outside of it.
 async fn deletes_only_what_is_inside(port: u16) {
     let server = trusted_server(port).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (_, remote) = workplace(&mut connection, "delete").await;
     for folder in ["/doomed", "/doomed/a b", "/doomed/a b/[1]", "/doomed/empty"] {
         connection.make_folder(&format!("{remote}{folder}")).await.unwrap();
@@ -359,7 +362,7 @@ async fn tls_1_3_when_the_server_wants_nothing_else() {
 #[ignore = "needs the FTP servers"]
 async fn without_encryption_only_where_it_is_allowed() {
     let plain = |port| Server { encrypted: false, ..server(port, None) };
-    let mut connection = Connection::open(&plain(PURE_FTPD)).await.unwrap();
+    let mut connection = connect(&plain(PURE_FTPD)).await;
     let home = connection.home().await.unwrap();
     find(&connection.list(&home).await.unwrap(), ".htaccess");
     assert!(matches!(Connection::open(&plain(VSFTPD)).await, Err(Error::Login(_))));
@@ -368,4 +371,52 @@ async fn without_encryption_only_where_it_is_allowed() {
 #[tokio::test]
 async fn nobody_listening_is_a_connection_error() {
     assert!(matches!(Connection::open(&server(1, None)).await, Err(Error::Connection(_))));
+}
+
+/// A server that says that it has no port for the data the first `noes` times. It returns how many times it was asked.
+async fn without_ports(noes: usize) -> (u16, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = asked.clone();
+    tokio::spawn(async move {
+        let mut control = BufReader::new(listener.accept().await.unwrap().0);
+        let data = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let data_port = data.local_addr().unwrap().port();
+        control.write_all(b"220 hello\r\n").await.unwrap();
+        let mut line = String::new();
+        while control.read_line(&mut line).await.unwrap() > 0 {
+            let reply = match line.split_whitespace().next().unwrap() {
+                "USER" => "331 and the password".into(),
+                "PASS" => "230 come in".into(),
+                "PASV" if count.fetch_add(1, Relaxed) < noes => "425 PASV: Address already in use".into(),
+                "PASV" => format!("227 (127,0,0,1,{},{})", data_port >> 8, data_port & 0xFF),
+                "REST" => "350 from there".into(),
+                "RETR" => {
+                    control.write_all(b"150 here it goes\r\n").await.unwrap();
+                    data.accept().await.unwrap().0.write_all(b"content").await.unwrap();
+                    "226 done".into()
+                }
+                _ => "200 fine".to_string(),
+            };
+            control.write_all(format!("{reply}\r\n").as_bytes()).await.unwrap();
+            line.clear();
+        }
+    });
+    (port, asked)
+}
+
+#[tokio::test]
+async fn asks_again_when_there_is_no_port_for_the_data() {
+    for (noes, times) in [(0, 1), (2, 3), (9, 3)] {
+        let (port, asked) = without_ports(noes).await;
+        let mut connection = connect(&Server { encrypted: false, ..server(port, None) }).await;
+        let content = read(&mut connection, "/a.txt").await;
+        assert_eq!(asked.load(Relaxed), times);
+        assert!(if noes < times {
+            content.unwrap() == b"content"
+        } else {
+            matches!(content, Err(Error::Connection(_)))
+        });
+    }
 }

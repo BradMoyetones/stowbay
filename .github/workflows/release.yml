@@ -1,0 +1,137 @@
+name: Release
+
+# 1. Checks  2. Draft  3. Each platform uploads its files to the draft
+# 4. The draft is published only if EVERY platform succeeded.
+# A manual run is a rehearsal: it leaves the draft with the installers, unpublished.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  draft:
+    name: Create draft
+    needs: checks
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.draft.outputs.tag }}
+      release-id: ${{ steps.draft.outputs.release-id }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="v$(node -p "require('./apps/desktop/package.json').version")"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $TAG in package.json"
+            exit 1
+          fi
+
+          find_release() {
+            gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"" | head -n 1
+          }
+
+          # A rerun reuses the draft; a published release is never touched.
+          RELEASE="$(find_release)"
+          if [ -z "$RELEASE" ]; then
+            # latest.md starts with a YAML block for the app, not for the release page.
+            awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {fm=0; next} !fm' apps/desktop/releases/latest.md > notes.md
+            # Use the returned id: the release list takes a few seconds to include the new draft.
+            ID="$(gh api "repos/$GH_REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+              -f name="Stowbay $TAG" -F draft=true -F body=@notes.md --jq .id)"
+            RELEASE="$ID true"
+          fi
+          if [ "${RELEASE#* }" != true ]; then
+            echo "::error::There is no draft for $TAG (is it already published?)"
+            exit 1
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "release-id=${RELEASE% *}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.target }}
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+          - platform: macos-latest
+            target: x86_64-apple-darwin
+          - platform: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build and upload
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          # The key has no password, and without saying so the build would stop to ask for it.
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ needs.draft.outputs.tag }}
+          releaseId: ${{ needs.draft.outputs.release-id }}
+          releaseDraft: true
+          args: --target ${{ matrix.target }}
+
+  publish:
+    name: Publish
+    needs: [draft, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.draft.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Add the release notes to the updater manifest
+        run: |
+          gh release download "$TAG" -p latest.json
+          jq --rawfile notes apps/desktop/releases/latest.md '.notes = $notes' latest.json > tmp.json
+          mv tmp.json latest.json
+          gh release upload "$TAG" latest.json --clobber
+
+      - run: gh release edit "$TAG" --draft=false --latest

@@ -10,6 +10,7 @@ use stowbay_engine::{Connection, Error, Fingerprint, Result, Server, names};
 use tokio::io::copy_bidirectional;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
+use tokio::time::sleep;
 
 pub fn server(port: u16, trusted: Option<Fingerprint>) -> Server {
     Server {
@@ -22,9 +23,24 @@ pub fn server(port: u16, trusted: Option<Fingerprint>) -> Server {
     }
 }
 
+/// The tests run at the same time, and together they can fill a server: they wait for their turn.
+async fn open(server: &Server) -> Result<Connection> {
+    for _ in 0..100 {
+        match Connection::open(server).await {
+            Err(Error::TooMany(_)) => sleep(Duration::from_millis(200)).await,
+            other => return other,
+        }
+    }
+    Connection::open(server).await
+}
+
+pub async fn connect(server: &Server) -> Connection {
+    open(server).await.unwrap()
+}
+
 /// Their certificates are self-signed: first they are refused, and then accepted by fingerprint.
 pub async fn trusted_server(port: u16) -> Server {
-    match Connection::open(&server(port, None)).await {
+    match open(&server(port, None)).await {
         Err(Error::UntrustedCertificate(found)) => server(port, Some(found)),
         Err(other) => panic!("expected an untrusted certificate: {other}"),
         Ok(_) => panic!("a self-signed certificate must be refused"),

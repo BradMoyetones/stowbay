@@ -10,7 +10,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWrite, AsyncWriteExt
 use tokio::task::spawn_blocking;
 use tokio::time::timeout;
 
-use crate::connection::{Connection, SILENCE, in_time, known};
+use crate::connection::{Connection, Data, SILENCE, in_time, known};
 use crate::names::{beside, free_name, join, split};
 use crate::{Error, Result};
 
@@ -142,11 +142,7 @@ impl Connection {
         done: &AtomicU64,
     ) -> Result<()> {
         done.store(start, Ordering::Relaxed);
-        let mut data = if start > 0 {
-            in_time(self.ftp.append_with_stream(to)).await?
-        } else {
-            in_time(self.ftp.put_with_stream(to)).await?
-        };
+        let mut data = self.open_data(if start > 0 { Data::Append(to) } else { Data::Send(to) }).await?;
         let copied = copy(from, &mut data, done, Error::Io, lost).await;
         // The reply is read even if copying failed: otherwise it would answer the next command.
         let confirmed = in_time(data.finish()).await;
@@ -203,8 +199,7 @@ impl Connection {
         done: &AtomicU64,
     ) -> Result<()> {
         done.store(start, Ordering::Relaxed);
-        self.ftp.resume_transfer(start as usize).await?;
-        let mut data = in_time(self.ftp.retr_as_stream(from)).await?;
+        let mut data = self.open_data(Data::Receive { path: from, start }).await?;
         let copied = copy(&mut data, to, done, lost, Error::Io).await;
         let confirmed = in_time(data.finish()).await;
         copied?;

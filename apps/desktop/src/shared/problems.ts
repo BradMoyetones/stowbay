@@ -37,6 +37,7 @@ const MESSAGES: Record<ApiError['code'], string> = {
     dependencies: 'Son paquetes que se vuelven a instalar.',
     otherBackups: 'Son copias que ya hace otra herramienta. Solo se trae su última base de datos.',
     log: 'Es un registro que solo crece.',
+    noDownloads: 'No se pudo llegar a las descargas de Stowbay.',
     unexpected: 'Pasó algo que no esperábamos.',
 };
 

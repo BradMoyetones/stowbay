@@ -135,7 +135,7 @@ fn is(what: What, path: &str) -> (What, String) {
 /// Copies, changes things on the server, copies again, and brings back what there was.
 async fn there_and_back(port: u16) {
     let server = trusted_server(port).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "backup").await;
     let made = site(&mut connection, &remote, 40).await;
     connection.make_folder(&join(&remote, "wp-content/cache")).await.unwrap();
@@ -248,7 +248,7 @@ async fn there_and_back_pureftpd() {
 #[ignore = "needs the test servers"]
 async fn goes_on_where_it_was() {
     let server = trusted_server(2121).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "backup-cut").await;
     let mut made = site(&mut connection, &remote, 60).await;
     let big = content(60 << 20);
@@ -289,7 +289,7 @@ async fn goes_on_where_it_was() {
 #[ignore = "needs the test servers"]
 async fn doubts_before_taking_things_out() {
     let server = trusted_server(2122).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "backup-doubt").await;
     site(&mut connection, &remote, 50).await;
     let lab = Lab::create(&local, &server, &remote);
@@ -364,7 +364,7 @@ async fn doubts_before_taking_things_out() {
 #[ignore = "needs the test servers"]
 async fn says_what_it_cannot_see() {
     let server = trusted_server(2121).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "backup-closed").await;
     site(&mut connection, &remote, 20).await;
     let (private, photos) = (join(&remote, "private"), join(&remote, "photos"));
@@ -403,7 +403,7 @@ async fn says_what_it_cannot_see() {
 #[ignore = "needs the test servers"]
 async fn a_wrong_password_stops_it() {
     let server = trusted_server(2123).await;
-    let mut connection = Connection::open(&server).await.unwrap();
+    let mut connection = connect(&server).await;
     let (local, remote) = workplace(&mut connection, "backup-login").await;
     let lab = Lab::create(&local, &server, &remote);
     lab.server.lock().unwrap().password = "wrong".into();

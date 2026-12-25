@@ -34,6 +34,13 @@ impl App {
         Self { sites, sessions: Mutex::default(), queue, history, backups, settings }
     }
 
+    /// Stowbay is about to end.
+    pub fn close(&self) {
+        if let Err(e) = self.backups.close() {
+            eprintln!("the backups could not be closed: {e}");
+        }
+    }
+
     pub fn sessions(&self) -> MutexGuard<'_, HashMap<i64, Open>> {
         self.sessions.lock().unwrap_or_else(|e| e.into_inner())
     }

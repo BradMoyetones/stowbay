@@ -48,6 +48,9 @@ pub enum Error {
     #[error("the name is not valid")]
     BadName,
 
+    #[error("a new version failed: {0}")]
+    Update(#[from] tauri_plugin_updater::Error),
+
     #[error("{0}")]
     Unexpected(String),
 }
@@ -72,6 +75,12 @@ impl Error {
             Self::NoSite => ("noSite", String::new()),
             Self::Taken => ("taken", String::new()),
             Self::BadName => ("badName", String::new()),
+            Self::Update(
+                e @ (tauri_plugin_updater::Error::Reqwest(_)
+                | tauri_plugin_updater::Error::Network(_)
+                | tauri_plugin_updater::Error::ReleaseNotFound),
+            ) => ("noDownloads", e.to_string()),
+            Self::Update(e) => ("unexpected", e.to_string()),
             Self::Unexpected(e) => ("unexpected", e.clone()),
         };
         Problem { code: code.into(), detail }

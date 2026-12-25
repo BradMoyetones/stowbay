@@ -9,7 +9,7 @@ use std::time::Duration;
 use common::*;
 use stowbay_editor::{Error, Found, Opened, check, encode, open, save};
 use stowbay_engine::names::join;
-use stowbay_engine::{Connection, Error as Refusal, Session};
+use stowbay_engine::{Error as Refusal, Session};
 use stowbay_history::{History, Place};
 use tokio::time::{sleep, timeout};
 
@@ -35,7 +35,7 @@ fn changed(found: Found) -> Opened {
 
 async fn edits(port: u16) {
     let server = trusted_server(port).await;
-    let mut other = Connection::open(&server).await.unwrap();
+    let mut other = connect(&server).await;
     let (_, remote) = workplace(&mut other, "edit").await;
     let mut session = Session::open(server.clone()).await.unwrap();
     let history = history();
@@ -100,7 +100,7 @@ async fn edits(port: u16) {
 async fn cuts(port: u16) {
     const SIZE: usize = 300_000;
     let direct = trusted_server(port).await;
-    let mut other = Connection::open(&direct).await.unwrap();
+    let mut other = connect(&direct).await;
     let (_, remote) = workplace(&mut other, "cuts").await;
     let path = join(&remote, "index.php");
     let (address, line) = proxy(port).await;
