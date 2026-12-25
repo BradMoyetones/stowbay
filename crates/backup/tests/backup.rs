@@ -267,8 +267,9 @@ async fn goes_on_where_it_was() {
     lab.backups.stop(SITE);
     let stopped = lab.end().await;
     assert_eq!((stopped.state, stopped.problem.clone()), (State::Stopped, None));
-    let part = fs::read_dir(lab.folder().join("parts")).unwrap().next().unwrap().unwrap();
-    let halfway = part.metadata().unwrap().len();
+    // Next to the big one there can be small ones that had just started.
+    let parts = fs::read_dir(lab.folder().join("parts")).unwrap();
+    let halfway = parts.map(|part| part.unwrap().metadata().unwrap().len()).max().unwrap();
     assert!(halfway > 8 << 20, "what had arrived is lost");
     drop(lab);
 
