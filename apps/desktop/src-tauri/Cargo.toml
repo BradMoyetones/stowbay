@@ -11,4 +11,11 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+stowbay-engine = { path = "../../../crates/engine" }
+keyring = "4.2"
+rusqlite = { version = "0.40", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+thiserror = "2"
+tokio = { version = "1", features = ["sync"] }

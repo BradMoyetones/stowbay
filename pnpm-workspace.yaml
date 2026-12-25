@@ -3,6 +3,7 @@ packages:
   - "packages/*"
 
 catalog:
+  "@types/node": ^25.9.2
   "@types/react": ^19.2.17
   "@types/react-dom": ^19.2.3
   react: ^19.2.7

@@ -1,4 +1,7 @@
-# Stowbay
+<div align="center">
+  <img src="apps/desktop/public/app-icon.svg" alt="" width="140" height="140" />
+  <h1>Stowbay</h1>
+</div>
 
 A desktop FTP file manager: browse your hosting, edit and transfer files, and keep backups of your sites. Built with
 Tauri, React and Rust.
