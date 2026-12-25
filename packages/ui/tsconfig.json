@@ -1,0 +1,10 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "paths": {
+            "@stowbay/ui/hooks/*": ["./src/hooks/*"],
+            "@stowbay/ui/*": ["./src/components/*"]
+        }
+    },
+    "include": ["src"]
+}

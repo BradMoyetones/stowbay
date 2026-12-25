@@ -1,0 +1,41 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist';
+@source "../../../packages/ui/src";
+@import '@stowbay/ui/styles.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+
+    :root {
+        scrollbar-width: thin;
+        scrollbar-color: var(--border) transparent;
+    }
+
+    html,
+    body,
+    #root {
+        height: 100%;
+    }
+
+    /* The body never scrolls: each panel does. */
+    body {
+        @apply overflow-hidden bg-sidebar font-sans text-sm text-foreground select-none;
+    }
+
+    button:not(:disabled) {
+        cursor: pointer;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "stowbay-engine"
+version = "0.0.0"
+description = "FTP engine of Stowbay. It knows nothing about the interface."
+license = "GPL-3.0-only"
+edition = "2024"
+publish = false
+
+[dependencies]
+# The same ones suppaftp already brings.
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio = { version = "1", features = ["io-util", "net", "time"] }
+tokio-rustls = { version = "0.26", default-features = false }
+rustls-platform-verifier = "0.7"
+suppaftp = { version = "13.1", features = ["tokio-rustls-ring"] }
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
