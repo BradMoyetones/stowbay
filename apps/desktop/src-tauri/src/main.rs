@@ -4,6 +4,7 @@
 mod app;
 mod commands;
 mod error;
+mod file_drop;
 mod menu;
 mod passwords;
 mod settings;
@@ -18,7 +19,7 @@ use stowbay_backup::Backups;
 use stowbay_history::History;
 use stowbay_queue::Queue;
 use tauri::webview::PageLoadEvent;
-use tauri::{Emitter, Manager};
+use tauri::{Emitter, Manager, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
 use app::App;
@@ -40,10 +41,17 @@ fn main() {
             if payload.event() != PageLoadEvent::Finished {
                 return;
             }
+            file_drop::prepare(&webview.window());
             // The updater opens the app as it was opened before, hidden if it was with the session. And whoever has
             // just updated is waiting for it.
             if webview.state::<Updates>().just_updated() || !window::starts_hidden() {
                 window::show(webview.app_handle());
+            }
+        })
+        // Whoever goes to another program for the files takes the focus away from here.
+        .on_window_event(|window, event| {
+            if let WindowEvent::Focused(_) = event {
+                file_drop::prepare(window);
             }
         })
         .setup(|app| {
