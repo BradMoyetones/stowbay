@@ -1,0 +1,35 @@
+{
+    "name": "@stowbay/desktop",
+    "version": "0.0.0",
+    "license": "GPL-3.0-only",
+    "type": "module",
+    "scripts": {
+        "dev": "tauri dev",
+        "icon": "tauri icon public/app-icon.svg -o node_modules/.icons && cd node_modules/.icons && cp 32x32.png 128x128.png 128x128@2x.png icon.icns icon.ico ../../src-tauri/icons/",
+        "dev:vite": "vite",
+        "build:vite": "tsc && vite build",
+        "build": "tauri build",
+        "typecheck": "tsc",
+        "tauri": "tauri"
+    },
+    "dependencies": {
+        "@fontsource-variable/geist": "^5.2.9",
+        "@stowbay/api": "workspace:*",
+        "@stowbay/ui": "workspace:*",
+        "@tailwindcss/vite": "^4.3.0",
+        "cn": "^0.4.0",
+        "lucide-react": "^1.17.0",
+        "next-themes": "^0.4.6",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+        "tailwindcss": "^4.3.0"
+    },
+    "devDependencies": {
+        "@tauri-apps/cli": "^2",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "@vitejs/plugin-react": "^4.6.0",
+        "typescript": "catalog:",
+        "vite": "^7.0.4"
+    }
+}

@@ -1,0 +1,42 @@
+# FTP servers for the engine tests. Test-only user: demo / demo1234.
+name: stowbay-ftp
+services:
+  vsftpd:
+    build:
+      context: .
+      target: vsftpd
+    command: /lab/start.sh vsftpd
+    cap_add: [SYS_NICE, DAC_READ_SEARCH]
+    ports:
+      - 127.0.0.1:2121:2121
+      - 127.0.0.1:30000-30099:30000-30099
+    healthcheck:
+      test: [CMD, bash, -c, '</dev/tcp/127.0.0.1/2121']
+      interval: 1s
+      retries: 20
+  proftpd:
+    build:
+      context: .
+      target: proftpd
+    command: /lab/start.sh proftpd
+    cap_add: [SYS_NICE, DAC_READ_SEARCH]
+    ports:
+      - 127.0.0.1:2122:2122
+      - 127.0.0.1:30100-30199:30100-30199
+    healthcheck:
+      test: [CMD, bash, -c, '</dev/tcp/127.0.0.1/2122']
+      interval: 1s
+      retries: 20
+  pureftpd:
+    build:
+      context: .
+      target: pureftpd
+    command: /lab/start.sh pureftpd
+    cap_add: [SYS_NICE, DAC_READ_SEARCH]
+    ports:
+      - 127.0.0.1:2123:2123
+      - 127.0.0.1:30200-30299:30200-30299
+    healthcheck:
+      test: [CMD, bash, -c, '</dev/tcp/127.0.0.1/2123']
+      interval: 1s
+      retries: 20

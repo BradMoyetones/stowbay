@@ -1,0 +1,17 @@
+{
+    "name": "@stowbay/api",
+    "version": "0.0.0",
+    "license": "GPL-3.0-only",
+    "private": true,
+    "type": "module",
+    "exports": "./src/index.ts",
+    "scripts": {
+        "typecheck": "tsc"
+    },
+    "dependencies": {
+        "@tauri-apps/api": "^2"
+    },
+    "devDependencies": {
+        "typescript": "catalog:"
+    }
+}

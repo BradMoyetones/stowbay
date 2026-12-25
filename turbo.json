@@ -1,0 +1,15 @@
+{
+    "$schema": "https://turborepo.dev/schema.json",
+    "agentGuidance": false,
+    "globalDependencies": ["tsconfig.base.json"],
+    "tasks": {
+        "build": {
+            "cache": false
+        },
+        "dev": {
+            "cache": false,
+            "persistent": true
+        },
+        "typecheck": {}
+    }
+}

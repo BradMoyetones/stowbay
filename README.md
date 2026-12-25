@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Stowbay
 
-## Getting Started
+A desktop FTP file manager: browse your hosting, edit and transfer files, and keep backups of your sites. Built with
+Tauri, React and Rust.
 
-First, run the development server:
+> In development. There is no release yet.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Layout
+
+| Folder          | What it is                                           |
+| --------------- | ---------------------------------------------------- |
+| `apps/desktop`  | The app: the interface and its Tauri shell           |
+| `crates/engine` | The FTP engine. It knows nothing about the interface |
+| `packages/ui`   | Design tokens and shadcn/ui components               |
+| `packages/api`  | The only door between the interface and Tauri        |
+
+## Development
+
+You need Node 22, pnpm, Rust and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
+
+```sh
+pnpm install
+pnpm tauri
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The engine is tested against vsftpd, ProFTPD and Pure-FTPd, in Docker:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```sh
+docker compose -f crates/engine/tests/servers/compose.yaml up -d --build --wait
+cargo test -p stowbay-engine -- --include-ignored
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`pnpm check` runs everything CI does.
 
-## Learn More
+The previous web version lives in the [`legacy-nextjs`](https://github.com/BradMoyetones/stowbay/tree/legacy-nextjs) tag.
 
-To learn more about Next.js, take a look at the following resources:
+## License
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+[GPL-3.0](LICENSE)
