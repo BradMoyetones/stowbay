@@ -20,7 +20,11 @@ const buttonVariants = cva(
             },
             size: {
                 default: 'h-8 gap-[7px] px-3',
+                /** For those that are only text, inside something else. */
+                sm: "h-8 gap-[7px] px-2 [&_svg:not([class*='size-'])]:size-[15px]",
                 icon: 'size-8',
+                /** In a row of a list. */
+                'icon-xs': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-[15px]",
             },
         },
         defaultVariants: {

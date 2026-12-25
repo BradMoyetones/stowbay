@@ -21,6 +21,16 @@ Tauri, React and Rust.
 | `packages/ui`     | Design tokens and shadcn/ui components                    |
 | `packages/api`    | The only door between the interface and Tauri             |
 
+Inside the interface, `apps/desktop/src`:
+
+| Folder    | What it is                                                                                                |
+| --------- | --------------------------------------------------------------------------------------------------------- |
+| `app`     | The window: its bar, its sides and what is on screen                                                      |
+| `modules` | One folder per area (`sites`, `files`, `trash`, `editor`, `transfers`), with its state and its components |
+| `shared`  | What any area can use: pieces of interface, formats, shortcuts. It knows nothing about the modules        |
+
+Each area is the only one that changes its state, and its components only show it. `structure.test.ts` checks it.
+
 ## Development
 
 You need Node 22, pnpm, Rust and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
