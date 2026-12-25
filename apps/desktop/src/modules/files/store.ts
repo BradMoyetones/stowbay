@@ -6,6 +6,10 @@ import { setTab, showTab } from '@/shared/navigation';
 import { baseName, parent } from '@/shared/path';
 import type { Sort, SortKey } from './sort';
 
+export type View = 'list' | 'grid';
+
+const VIEW = 'filesView';
+
 export interface FolderState {
     /** What the server said last. It stays on screen while it is asked again. */
     folder?: Folder;
@@ -21,6 +25,7 @@ export type FilesQuestion =
     | { kind: 'taken'; folder: string; names: string[]; answer: (existing: Existing) => void };
 
 interface State {
+    view: View;
     sort: Sort;
     path: string;
     back: string[];
@@ -40,7 +45,11 @@ const only = (name?: string | null) => ({ selected: new Set(name ? [name] : []),
 
 const NOTHING = { path: '/', back: [], forward: [], folders: {}, ...only(), question: null, dropping: null };
 
-export const useFiles = create<State>(() => ({ sort: { key: 'name', descending: false }, ...NOTHING }));
+export const useFiles = create<State>(() => ({
+    view: localStorage.getItem(VIEW) === 'grid' ? 'grid' : 'list',
+    sort: { key: 'name', descending: false },
+    ...NOTHING,
+}));
 
 const { getState: get, setState: set } = useFiles;
 
@@ -114,6 +123,11 @@ export const selectMany = (names: Iterable<string>, current = get().current) =>
 export const sortBy = (key: SortKey) =>
     set(({ sort }) => ({ sort: { key, descending: sort.key === key && !sort.descending } }));
 
+export function setView(view: View) {
+    localStorage.setItem(VIEW, view);
+    set({ view });
+}
+
 export const ask = (question: FilesQuestion | null) => set({ question });
 
 export function setDropping(dropping: string | null) {
@@ -129,6 +143,7 @@ export function visit(path: string, selected?: string) {
     const { path: from, back } = get();
     showTab(null);
     if (path !== from) show(path, { back: [...back, from], forward: [] }, selected);
+    else if (selected) select(selected);
 }
 
 export function goBack() {

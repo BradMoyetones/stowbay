@@ -54,7 +54,7 @@ export function FileTitles() {
     );
 }
 
-interface Props extends ComponentProps<'div'> {
+export interface FileProps extends ComponentProps<'div'> {
     entry: Entry;
     /** From 0 to 100, while it is being uploaded. */
     progress?: number;
@@ -64,18 +64,21 @@ interface Props extends ComponentProps<'div'> {
     receiving: boolean;
 }
 
+/** How it stands out, in the list and in the grid. */
+export const look = ({ active, here, receiving }: { active?: boolean; here: boolean; receiving: boolean }) =>
+    cn(
+        active ? 'bg-accent' : 'hover:bg-muted',
+        here && !active && 'ring-1 ring-ring/50 ring-inset',
+        receiving && 'bg-accent ring-2 ring-primary ring-inset'
+    );
+
 /** A file or a folder. It only shows it: what is done with it comes from outside. */
-export function FileRow({ entry, progress, here, receiving, ...props }: Props) {
-    const active = props['aria-selected'];
+export function FileRow({ entry, progress, here, receiving, ...props }: FileProps) {
+    const active = !!props['aria-selected'];
     return (
         <div
             role="row"
-            className={cn(
-                'absolute inset-x-0 flex items-center rounded-lg px-3',
-                active ? 'bg-accent' : 'hover:bg-muted',
-                here && !active && 'ring-1 ring-ring/50 ring-inset',
-                receiving && 'bg-accent ring-2 ring-primary ring-inset'
-            )}
+            className={cn('absolute flex items-center rounded-lg px-3', look({ active, here, receiving }))}
             {...props}
         >
             <div role="gridcell" className={cn('flex items-center gap-2.5', WIDTHS.name)}>
