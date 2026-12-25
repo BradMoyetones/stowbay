@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use stowbay_engine::names::split;
-use stowbay_engine::{Connection, Error, Look, Server, local_part, remote_part};
+use stowbay_engine::retry::{ATTEMPTS, Refusal, WAITS};
+use stowbay_engine::{Connection, Error, Look, Problem, Server, local_part, remote_part};
 use stowbay_history::{History, LIMIT, Place};
 use tokio::fs;
 use tokio::runtime::Handle;
@@ -18,16 +19,12 @@ use tokio::task::spawn_blocking;
 use tokio::time::{sleep, timeout};
 
 use crate::store::{Content, Existing, Item, Kind, NewItem, Store};
-use crate::{Active, Problem, Report, Transfer, plan};
+use crate::{Active, Report, Transfer, plan};
 
 /// Workers per site, besides the connection to browse. Shared hosting allows few: Pure-FTPd, 8 per address.
 const WORKERS: usize = 3;
 /// How long a worker without work keeps its connection, in case more comes.
 const IDLE: Duration = Duration::from_secs(15);
-/// Between attempts to connect, in seconds. The last one repeats.
-const WAITS: [u64; 6] = [1, 2, 5, 10, 20, 30];
-/// Times in a row that a file can break the connection without moving forward.
-const ATTEMPTS: u32 = 5;
 /// From this size on, it is worth finding out whether a file can be continued.
 const BIG: u64 = 1 << 20;
 const REPORT_EVERY: Duration = Duration::from_millis(200);
@@ -390,7 +387,16 @@ impl Shared {
             return Ok(Done::Files(1));
         }
         self.begin(item, &version, resume, done)?;
-        connection.upload(Path::new(&item.source), target, item.mode, resume, done).await?;
+        let source = Path::new(&item.source);
+        match connection.upload(source, target, item.mode, resume, done).await {
+            // Its folder may not be there: it was deleted meanwhile, or this is something that is being restored. If it
+            // is there now, another connection may have just made it. Once more, and then it is a no.
+            Err(Error::Refused(_)) => {
+                connection.make_all_folders(split(target).0).await?;
+                connection.upload(source, target, item.mode, false, done).await?;
+            }
+            result => result?,
+        }
         if replaces {
             // Someone may have saved it while this one was on its way.
             let now = connection.look(target).await?;
@@ -419,7 +425,7 @@ impl Shared {
         }
         let place = Place { site: item.site, server: &item.server, path: &item.target };
         let kept = self.history.keep(&place, &old, new.as_deref());
-        kept.map(|()| true).map_err(|e| Failure::Transfer(Problem { code: "history".into(), detail: e.to_string() }))
+        kept.map(|()| true).map_err(|e| Failure::Transfer(Problem::with("history", e)))
     }
 
     async fn download(&self, connection: &mut Connection, item: &Item, done: &AtomicU64) -> Result<Done, Failure> {
@@ -444,7 +450,7 @@ impl Shared {
             done.store(0, Ordering::Relaxed);
         }
         let begun = self.lock().store.begin(item, version);
-        begun.map_err(|e| Failure::Transfer(Problem { code: "database".into(), detail: e.to_string() }))
+        begun.map_err(|e| Failure::Transfer(Problem::with("database", e)))
     }
 
     /// Writes down how it ended.
@@ -483,17 +489,16 @@ impl Shared {
             Err(Failure::NoConnection(e)) => {
                 store.release(item, item.sent, item.attempts, false)?;
                 let alone = site.workers == 1;
-                match e {
-                    // Fewer, then. Some servers say it as if the password were wrong.
-                    Error::TooMany(_) | Error::Login(_) if !alone => {
+                match e.refusal(alone) {
+                    Refusal::Fewer => {
                         site.limit = site.workers - 1;
                         next = Next::Leave;
                     }
-                    e if e.is_lost_connection() => {
+                    Refusal::Wait => {
                         site.offline = Some(Problem::from(&e));
                         next = if alone { Next::Wait } else { Next::Leave };
                     }
-                    e => {
+                    Refusal::Stop => {
                         store.stop_site(item.site, &Problem::from(&e))?;
                         site.stopped = true;
                         next = Next::Leave;

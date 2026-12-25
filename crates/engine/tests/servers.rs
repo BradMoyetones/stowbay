@@ -92,6 +92,26 @@ async fn browsing(port: u16) {
     } else {
         assert_eq!((many.truncated, many.entries.len()), (false, 12_000));
     }
+
+    // One that may be entered but not read is not empty, even if that is the first thing that is listed.
+    let (_, closed) = workplace(&mut connection, "closed").await;
+    assert!(connection.list(&closed).await.unwrap().entries.is_empty());
+    write(&mut connection, &format!("{closed}/inside.txt"), b"x").await;
+    connection.set_permissions(&closed, 0o300).await.unwrap();
+    let mut other = Connection::open(&server).await.unwrap();
+    for connection in [&mut connection, &mut other] {
+        let listed = connection.list(&closed).await;
+        assert!(matches!(listed, Err(Error::Unlisted | Error::Refused(_))), "{listed:?}");
+        // To leave something there, it is enough to ask for its name.
+        let listing = connection.list_for(&closed, &["inside.txt", "other.txt"]).await;
+        if matches!(listed, Err(Error::Unlisted)) {
+            assert_eq!(listing.unwrap().entries.len(), 1);
+        }
+    }
+    let deleted = AtomicU64::new(0);
+    assert!(connection.delete_all(&closed, &deleted).await.is_err(), "it still has something inside");
+    connection.delete_file(&format!("{closed}/inside.txt")).await.unwrap();
+    connection.delete_all(&closed, &deleted).await.unwrap();
 }
 
 /// Leaves the work half done, as a broken line would, once `done` gets to `bytes`.

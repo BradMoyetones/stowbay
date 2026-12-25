@@ -24,6 +24,7 @@ export const SHORTCUT_GROUPS = {
 
 export const SHORTCUTS = {
     refresh: { group: 'app', label: 'Actualizar', keys: ['F5', 'mod+R'] },
+    settings: { group: 'app', label: 'Abrir los ajustes', keys: ['mod+,'] },
 
     nextTab: { group: 'tabs', label: 'Pestaña siguiente', keys: ['ctrl+Tab'] },
     previousTab: { group: 'tabs', label: 'Pestaña anterior', keys: ['ctrl+shift+Tab'] },
@@ -55,9 +56,9 @@ const NAMES: Record<string, [mac: string, other: string]> = {
     ArrowRight: ['→', '→'],
 };
 
-/** To show it in a `Kbd`: `⌘S` or `Ctrl S`. */
-export const shortcutText = (id: ShortcutId) =>
-    SHORTCUTS[id].keys[0]
+/** To show it in a `Kbd`: `⌘S` or `Ctrl S`. `which`, if it has several keys. */
+export const shortcutText = (id: ShortcutId, which = 0) =>
+    SHORTCUTS[id].keys[which]
         .split('+')
         .map((key) => NAMES[key]?.[isMac ? 0 : 1] ?? key)
         .join(isMac ? '' : ' ');

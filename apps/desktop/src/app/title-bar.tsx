@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { api, isMac } from '@stowbay/api';
 import { cn } from 'cn';
-import { Copy, Minus, Square, X } from 'lucide-react';
+import { Copy, Minus, Settings, Square, X } from 'lucide-react';
 import { Tabs } from '@/modules/editor/components/tabs';
 import { SiteSwitcher } from '@/modules/sites/components/site-switcher';
 import { useSites } from '@/modules/sites/store';
+import { IconButton } from '@/shared/components/icon-button';
+import { goTo, useNavigation } from '@/shared/navigation';
 
 export function TitleBar() {
     const hasSite = useSites((s) => !!s.site);
+    const inSettings = useNavigation((s) => s.section === 'settings');
     return (
         <header
             data-tauri-drag-region
@@ -17,6 +20,14 @@ export function TitleBar() {
             <Logo />
             {hasSite ? <SiteSwitcher /> : <span className="pointer-events-none font-medium">Stowbay</span>}
             {hasSite && <Tabs />}
+            <IconButton
+                label="Ajustes"
+                aria-current={inSettings ? 'page' : undefined}
+                className="mr-1 ml-auto aria-[current]:bg-sidebar-accent aria-[current]:text-sidebar-primary"
+                onClick={() => goTo('settings')}
+            >
+                <Settings strokeWidth={1.75} />
+            </IconButton>
             {!isMac && <WindowControls />}
         </header>
     );
@@ -49,7 +60,7 @@ function WindowControls() {
     const run = (action: Promise<void>) => void action.catch(console.error);
     const Size = maximized ? Copy : Square;
     return (
-        <div className="ml-auto flex shrink-0 self-stretch text-muted-foreground">
+        <div className="-ml-2.5 flex shrink-0 self-stretch text-muted-foreground">
             <button type="button" aria-label="Minimizar" className={CONTROL} onClick={() => run(appWindow.minimize())}>
                 <Minus className="size-[15px]" strokeWidth={1.75} />
             </button>

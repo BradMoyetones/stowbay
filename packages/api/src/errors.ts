@@ -16,6 +16,7 @@ export interface ApiError {
         | 'tooMany'
         | 'incomplete'
         | 'incompleteList'
+        | 'unlisted'
         | 'pathTooLong'
         | 'taken'
         | 'badName'
@@ -27,6 +28,17 @@ export interface ApiError {
         | 'tooBig'
         | 'noSuchCharacter'
         | 'noVersion'
+        | 'noPlan'
+        | 'noFolder'
+        | 'noSpace'
+        | 'otherFolder'
+        | 'copying'
+        | 'stopped'
+        /** Why a copy leaves something out on purpose. */
+        | 'cache'
+        | 'dependencies'
+        | 'otherBackups'
+        | 'log'
         | 'unexpected';
     detail: string;
 }

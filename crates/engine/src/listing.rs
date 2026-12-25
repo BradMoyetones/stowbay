@@ -46,10 +46,16 @@ impl Listing {
                 Some(entry) if !entry.name.is_empty() && !entry.name.contains(['/', '\0']) => {
                     listing.entries.push(entry);
                 }
+                None if is_special(line) => {}
                 _ => listing.unreadable += 1,
             }
         }
         listing
+    }
+
+    /// Whether one of the lines is `.`.
+    pub(crate) fn shows_itself(lines: &[String]) -> bool {
+        lines.iter().any(|line| line.ends_with(" .") && Entry::parse(line).is_some_and(|entry| entry.name == "."))
     }
 
     pub(crate) fn shift(&mut self, offset: TimeOffset) {
@@ -86,6 +92,12 @@ impl Entry {
     pub(crate) fn has_hour(&self) -> bool {
         seconds(self.modified) % (24 * 3600) != 0
     }
+}
+
+/// Sockets, pipes and devices, as `ls` writes them: there is nothing in them to read or to copy.
+fn is_special(line: &str) -> bool {
+    let Some((b's' | b'p' | b'b' | b'c', rest)) = line.as_bytes().split_first() else { return false };
+    rest.get(..9).is_some_and(|mode| mode.iter().all(|letter| b"rwxsStT-".contains(letter)))
 }
 
 fn seconds(time: SystemTime) -> i64 {
@@ -145,8 +157,11 @@ mod tests {
         let listing = parse(&[
             "-rw-r--r--    1 0        0              11 Nov 12  2025 ../../evil",
             "srwxr-xr-x    1 0        0               0 Nov 12  2025 app.sock",
+            "prw-r--r--    1 0        0               0 Nov 12  2025 fifo",
+            "path with a problem",
             "hello",
         ]);
+        // The socket and the pipe are not files.
         assert_eq!((listing.entries.len(), listing.unreadable), (0, 3));
     }
 

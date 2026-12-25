@@ -1,7 +1,7 @@
 // What part of the app is on screen.
 import { create } from 'zustand';
 
-export type Section = 'files' | 'transfers' | 'backups' | 'trash';
+export type Section = 'files' | 'transfers' | 'backups' | 'trash' | 'settings';
 
 interface State {
     section: Section;

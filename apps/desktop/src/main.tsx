@@ -1,7 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { api } from '@stowbay/api';
 import { ThemeProvider } from 'next-themes';
 import { App } from '@/app/app';
+import { openNotice } from '@/app/open-notice';
+import { watchBackups } from '@/modules/backups/store';
+import { loadSettings } from '@/modules/settings/store';
 import { start } from '@/modules/sites/store';
 import { watchTransfers } from '@/modules/transfers/store';
 import { ErrorBoundary } from '@/shared/components/error-boundary';
@@ -21,8 +25,11 @@ window.addEventListener('contextmenu', (event) => {
     if (!editable && !window.getSelection()?.toString()) event.preventDefault();
 });
 
+void loadSettings();
 void start();
 void watchTransfers();
+void watchBackups();
+void api.system.onOpen(openNotice);
 
 createRoot(document.getElementById('root')!).render(
     <StrictMode>

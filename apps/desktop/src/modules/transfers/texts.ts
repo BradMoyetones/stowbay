@@ -32,6 +32,18 @@ export function describe(transfer: Transfer): string {
     return text[0].toUpperCase() + text.slice(1);
 }
 
+/** What happened with some that are not on their way any more, as a title and a text. */
+export function outcome(transfers: Transfer[]): [title: string, text: string] {
+    const stopped = transfers.find((transfer) => transfer.state === 'paused');
+    if (stopped) return ['Una transferencia se detuvo', `${label(stopped)}: ${explain(stopped.problem!)}`];
+    const failed = transfers.reduce((sum, transfer) => sum + transfer.failed, 0);
+    const others = transfers.length - 1;
+    const text =
+        label(transfers[0]) + (others ? `, y ${count(others, 'transferencia más', 'transferencias más')}` : '');
+    if (failed) return [`${count(failed, 'archivo no se pudo', 'archivos no se pudieron')} transferir`, text];
+    return [others ? 'Las transferencias terminaron' : 'La transferencia terminó', text];
+}
+
 /** `3 en curso, 2,4 MB/s, faltan 40 segundos` */
 export function summary({ transfers, speeds }: { transfers: Transfer[]; speeds: Speeds }): string {
     const running = transfers.filter((transfer) => transfer.state === 'queued');

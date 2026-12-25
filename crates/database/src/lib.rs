@@ -1,5 +1,8 @@
 //! Opens a database and brings it up to date.
 
+#[doc(hidden)]
+pub use rusqlite;
+
 use std::path::Path;
 
 use rusqlite::{Connection, Result};
@@ -21,6 +24,35 @@ pub fn open(path: &Path, migrations: &[&str]) -> Result<Connection> {
         step.commit()?;
     }
     Ok(db)
+}
+
+/// An enum that is the same word in the database and in the interface.
+#[macro_export]
+macro_rules! words {
+    ($(#[$about:meta])* $name:ident { $($(#[$meaning:meta])* $variant:ident = $word:literal,)* }) => {
+        $(#[$about])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+        pub enum $name {
+            $($(#[$meaning])* #[serde(rename = $word)] $variant,)*
+        }
+
+        impl $crate::rusqlite::types::ToSql for $name {
+            fn to_sql(&self) -> $crate::rusqlite::Result<$crate::rusqlite::types::ToSqlOutput<'_>> {
+                Ok(match self { $(Self::$variant => $word,)* }.into())
+            }
+        }
+
+        impl $crate::rusqlite::types::FromSql for $name {
+            fn column_result(
+                value: $crate::rusqlite::types::ValueRef<'_>,
+            ) -> $crate::rusqlite::types::FromSqlResult<Self> {
+                match value.as_str()? {
+                    $($word => Ok(Self::$variant),)*
+                    _ => Err($crate::rusqlite::types::FromSqlError::InvalidType),
+                }
+            }
+        }
+    };
 }
 
 #[cfg(test)]

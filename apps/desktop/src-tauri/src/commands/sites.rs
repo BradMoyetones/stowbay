@@ -83,10 +83,12 @@ async fn open(app: &App, mut site: Site, saved: Option<Site>, typed: Option<Stri
 }
 
 #[tauri::command]
-pub fn delete_site(app: State<'_, App>, id: i64) -> Result<()> {
-    let mut sessions = app.sessions();
-    // The password first: if the keychain fails, the site is still there to try again.
+pub async fn delete_site(app: State<'_, App>, id: i64) -> Result<()> {
+    // The password first: if the keychain fails, the site and its copies are still there to try again.
     passwords::delete(id)?;
+    // Its files stay on this computer.
+    app.backups.forget(id).await?;
+    let mut sessions = app.sessions();
     sessions.remove(&id);
     app.queue.forget(id)?;
     app.history.forget(id)?;

@@ -18,7 +18,7 @@ function Ask({ question }: { question: EditorQuestion }) {
                     title={`¿Guardar los cambios de ${nameOf(docOf(id)?.path ?? '')}?`}
                     text="Si no los guardas, se pierden."
                 >
-                    <Answer variant="ghost" onClick={() => remove(id)}>
+                    <Answer variant="destructive" onClick={() => remove(id)}>
                         No guardar
                     </Answer>
                     <Answer variant="secondary">Cancelar</Answer>

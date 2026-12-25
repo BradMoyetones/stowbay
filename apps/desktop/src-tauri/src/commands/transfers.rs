@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use stowbay_queue::{Problem, Transfer};
+use stowbay_engine::Problem;
+use stowbay_queue::Transfer;
 use tauri::State;
 
 use crate::app::App;

@@ -22,6 +22,10 @@ pub enum Error {
     #[error("{0}")]
     Refused(String),
 
+    /// The folder can be entered, but the server hides what is inside.
+    #[error("the server does not show what is in the folder")]
+    Unlisted,
+
     #[error("TLS: {0}")]
     Tls(String),
 
@@ -54,24 +58,6 @@ impl Error {
     /// The connection is no longer good, and with a new one the same thing may work.
     pub fn is_lost_connection(&self) -> bool {
         matches!(self, Self::Timeout | Self::Connection(_) | Self::TooMany(_) | Self::Tls(_))
-    }
-
-    /// A name for the kind of error, for the interface to write its message, and what the server or the system said.
-    pub fn parts(&self) -> (&'static str, String) {
-        let (code, detail) = match self {
-            Self::UntrustedCertificate(found) => return ("untrustedCertificate", found.to_string()),
-            Self::Io(e) => return ("io", e.to_string()),
-            Self::Timeout => ("timeout", ""),
-            Self::Incomplete => ("incomplete", ""),
-            Self::PathTooLong => ("pathTooLong", ""),
-            Self::Login(reason) => ("login", reason.as_str()),
-            Self::Refused(reason) => ("refused", reason.as_str()),
-            Self::Tls(reason) => ("tls", reason.as_str()),
-            Self::NoEncryption(reason) => ("noEncryption", reason.as_str()),
-            Self::TooMany(reason) => ("tooMany", reason.as_str()),
-            Self::Connection(reason) => ("connection", reason.as_str()),
-        };
-        (code, detail.to_string())
     }
 }
 

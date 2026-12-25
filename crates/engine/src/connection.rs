@@ -52,6 +52,8 @@ pub struct Connection {
     latency: Duration,
     /// The trash is there, and closed to browsers.
     pub(crate) trash_ready: bool,
+    /// Found out with the first list.
+    shows_itself: Option<bool>,
 }
 
 impl Connection {
@@ -106,7 +108,7 @@ impl Connection {
             other => other,
         })?;
         ftp.transfer_type(FileType::Binary).await?;
-        Ok(Self { ftp, time_offset: None, latency: Duration::ZERO, trash_ready: false })
+        Ok(Self { ftp, time_offset: None, latency: Duration::ZERO, trash_ready: false, shows_itself: None })
     }
 
     /// The folder the server puts us in.
@@ -137,16 +139,40 @@ impl Connection {
             Ok(_) | Err(Error::Refused(_)) => self.list_lines("LIST").await?,
             Err(e) => return Err(e),
         };
+        if lines.is_empty() {
+            if self.shows_itself().await? {
+                return Err(Error::Unlisted);
+            }
+            return Ok(Listing::default());
+        }
+        self.shows_itself.get_or_insert_with(|| Listing::shows_itself(&lines));
         let mut listing = Listing::parse(&lines);
         listing.shift(self.time_offset(&listing).await?);
         self.follow_links(path, &mut listing).await?;
         Ok(listing)
     }
 
+    /// Whether the lists of this server name the folder itself, `.`. Then, one without lines is not of an empty folder:
+    /// vsftpd and Pure-FTPd send it when they may not read it.
+    async fn shows_itself(&mut self) -> Result<bool> {
+        if self.shows_itself.is_none() {
+            let lines = match known(in_time(self.ftp.cwd("/")).await)? {
+                Some(()) => known(self.list_lines("LIST -a").await)?.unwrap_or_default(),
+                None => Vec::new(),
+            };
+            self.shows_itself = Some(Listing::shows_itself(&lines));
+        }
+        Ok(self.shows_itself == Some(true))
+    }
+
     /// Like `list`, to do something with these names. If they are links to files, their permissions are those of the
     /// file they lead to. If the server does not show everything, it is asked for them one by one.
     pub async fn list_for(&mut self, path: &str, names: &[&str]) -> Result<Listing> {
-        let mut listing = self.list(path).await?;
+        let mut listing = match self.list(path).await {
+            // As in the folders where anyone leaves files and nobody sees the others.
+            Err(Error::Unlisted) => Listing { truncated: true, ..Listing::default() },
+            listing => listing?,
+        };
         for entry in &mut listing.entries {
             if let Kind::Link { target, to_folder: false } = &entry.kind
                 && names.contains(&entry.name.as_str())
@@ -274,7 +300,11 @@ impl Connection {
             folder = split(folder).0;
         }
         for folder in missing.into_iter().rev() {
-            self.make_folder(folder).await?;
+            match self.make_folder(folder).await {
+                // Another connection of ours may have just made it.
+                Err(Error::Refused(_)) if self.enter(folder).await? => {}
+                result => result?,
+            }
         }
         Ok(())
     }
@@ -305,7 +335,12 @@ impl Connection {
         }
         while let Some(folder) = folders.last().cloned() {
             let (open, before) = (folders.len(), deleted.load(Ordering::Relaxed));
-            for entry in self.list(&folder).await?.entries {
+            let listing = match self.list(&folder).await {
+                // If there is something inside, it will not let it be deleted.
+                Err(Error::Unlisted) => Listing::default(),
+                listing => listing?,
+            };
+            for entry in listing.entries {
                 let path = join(&folder, &entry.name);
                 if entry.kind == Kind::Folder {
                     self.delete_or_open(&path, &mut folders, deleted).await?;
@@ -351,7 +386,7 @@ impl Connection {
     }
 
     /// Servers without permissions are left as they are.
-    pub(crate) async fn set_permissions(&mut self, path: &str, mode: u32) -> Result<()> {
+    pub async fn set_permissions(&mut self, path: &str, mode: u32) -> Result<()> {
         known(in_time(self.ftp.site(format!("CHMOD {mode:o} {path}"))).await).map(drop)
     }
 
@@ -376,7 +411,7 @@ fn about(path: &str, error: Error) -> Error {
 /// A refusal as an answer: there is no such thing.
 pub(crate) fn known<T>(result: Result<T>) -> Result<Option<T>> {
     match result {
-        Err(Error::Refused(_)) => Ok(None),
+        Err(Error::Refused(_) | Error::Unlisted) => Ok(None),
         result => result.map(Some),
     }
 }

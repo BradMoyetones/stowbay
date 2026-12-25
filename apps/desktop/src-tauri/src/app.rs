@@ -1,14 +1,16 @@
-//! What the commands share: the sites, the ones that are connected, the queue and the versions.
+//! What the commands share: the sites, the ones that are connected, the queue, the versions and the backups.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use stowbay_backup::Backups;
 use stowbay_engine::{Server, Session};
 use stowbay_history::History;
 use stowbay_queue::Queue;
 
 use crate::error::{Error, Result};
 use crate::passwords;
+use crate::settings::Settings;
 use crate::sites::{Site, Sites};
 
 /// A site that is connected.
@@ -23,11 +25,13 @@ pub struct App {
     sessions: Mutex<HashMap<i64, Open>>,
     pub queue: Queue,
     pub history: Arc<History>,
+    pub backups: Backups,
+    pub settings: Settings,
 }
 
 impl App {
-    pub fn new(sites: Sites, queue: Queue, history: Arc<History>) -> Self {
-        Self { sites, sessions: Mutex::default(), queue, history }
+    pub fn new(sites: Sites, queue: Queue, history: Arc<History>, backups: Backups, settings: Settings) -> Self {
+        Self { sites, sessions: Mutex::default(), queue, history, backups, settings }
     }
 
     pub fn sessions(&self) -> MutexGuard<'_, HashMap<i64, Open>> {
