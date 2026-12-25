@@ -63,7 +63,9 @@ jobs:
             exit 1
           fi
           # The tag is made when it is published, on the commit that is built now.
-          gh api -X PATCH "repos/$GH_REPO/releases/${RELEASE% *}" -f target_commitish="$GITHUB_SHA" -F body=@notes.md --silent
+          # Without repeating its name here, GitHub changes it to "untagged-…".
+          gh api -X PATCH "repos/$GH_REPO/releases/${RELEASE% *}" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+            -F draft=true -F body=@notes.md --silent
 
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "release-id=${RELEASE% *}" >> "$GITHUB_OUTPUT"
