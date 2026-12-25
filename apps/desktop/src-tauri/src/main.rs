@@ -8,6 +8,7 @@ mod passwords;
 mod settings;
 mod sites;
 mod tray;
+mod updates;
 mod window;
 
 use std::sync::Arc;
@@ -22,6 +23,7 @@ use tauri_plugin_autostart::MacosLauncher;
 use app::App;
 use settings::Settings;
 use sites::Sites;
+use updates::Updates;
 
 fn main() {
     tauri::Builder::default()
@@ -30,15 +32,24 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![window::HIDDEN])))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         // The window starts hidden: it is shown once the page has its theme, so it does not flash white.
         .on_page_load(|webview, payload| {
-            if payload.event() == PageLoadEvent::Finished && !window::starts_hidden() {
-                let _ = webview.window().show();
+            if payload.event() != PageLoadEvent::Finished {
+                return;
+            }
+            // The updater opens the app as it was opened before, hidden if it was with the session. And whoever has
+            // just updated is waiting for it.
+            if webview.state::<Updates>().just_updated() || !window::starts_hidden() {
+                window::show(webview.app_handle());
             }
         })
         .setup(|app| {
             let folder = app.path().app_data_dir()?;
             std::fs::create_dir_all(&folder)?;
+            let database = folder.join("stowbay.db");
+            let version = app.package_info().version.to_string();
+            app.manage(Updates::open(&folder.join("version"), &version, database.exists()));
             let (asking, telling) = (app.handle().clone(), app.handle().clone());
             let (asking_backups, telling_backups) = (app.handle().clone(), app.handle().clone());
             let history = Arc::new(History::open(&folder.join("history.db"))?);
@@ -59,7 +70,7 @@ fn main() {
                     let _ = telling_backups.emit("backups", report);
                 },
             )?;
-            let sites = Sites::open(&folder.join("stowbay.db"))?;
+            let sites = Sites::open(&database)?;
             let settings = Settings::open(folder.join("settings.json"));
             app.manage(App::new(sites, queue, history, backups, settings));
             window::open_from_notices(app.handle())?;
@@ -114,15 +125,16 @@ fn main() {
             commands::system::get_settings,
             commands::system::save_settings,
             commands::system::notify,
+            commands::system::open_link,
+            commands::updates::just_updated,
+            commands::updates::look_for_update,
+            commands::updates::download_update,
+            commands::updates::install_update,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Stowbay")
         .run(|app, event| match event {
-            tauri::RunEvent::Exit => {
-                if let Err(e) = app.state::<App>().backups.close() {
-                    eprintln!("the backups could not be closed: {e}");
-                }
-            }
+            tauri::RunEvent::Exit => app.state::<App>().close(),
             // The icon of the Dock, with the window hidden.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => window::show(app),

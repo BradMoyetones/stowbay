@@ -7,7 +7,7 @@ import { isPending, useTransfers } from '@/modules/transfers/store';
 import { NavItem } from '@/shared/components/nav-item';
 import { goTo, showTab, useNavigation, type Section } from '@/shared/navigation';
 
-type Place = Exclude<Section, 'settings'>;
+type Place = Exclude<Section, 'settings' | 'notes'>;
 
 const SECTIONS: Record<Place, { name: string; icon: LucideIcon }> = {
     files: { name: 'Archivos', icon: Files },

@@ -26,7 +26,7 @@ function fileIcons(): Plugin {
 
 export default defineConfig({
     plugins: [react(), tailwindcss(), fileIcons()],
-    resolve: { alias: { '@': '/src' } },
+    resolve: { alias: { '@': '/src', '@releases': '/releases' } },
     // Vite must not hide the errors of Rust.
     clearScreen: false,
     // Tauri expects this exact port. Not its default one, so it can run next to other Tauri apps.

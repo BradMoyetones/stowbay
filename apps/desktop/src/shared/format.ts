@@ -56,6 +56,11 @@ export function formatTimeOfDay(seconds: number): string {
     return `${today ? '' : `el ${shortDay.format(date)} `}${time.startsWith('1:') ? 'a la' : 'a las'} ${time}`;
 }
 
+const longDay = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** `2026-12-25` as `25 de diciembre de 2026`. */
+export const formatDay = (date: string) => longDay.format(new Date(`${date}T00:00`));
+
 /** The hour of a schedule. `minute` is of the day. */
 export const formatHour = (minute: number) => hour.format(new Date(2000, 0, 1, 0, minute));
 

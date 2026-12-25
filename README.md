@@ -6,7 +6,10 @@
 A desktop FTP file manager: browse your hosting, edit and transfer files, and keep backups of your sites. Built with
 Tauri, React and Rust.
 
-> In development. There is no release yet.
+## Download
+
+The installers for Windows, macOS and Linux are in [Releases](https://github.com/BradMoyetones/stowbay/releases/latest).
+Once installed, Stowbay tells you when there is a new version.
 
 ## Layout
 
@@ -24,11 +27,11 @@ Tauri, React and Rust.
 
 Inside the interface, `apps/desktop/src`:
 
-| Folder    | What it is                                                                                                                       |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `app`     | The window: its bar, its sides and what is on screen                                                                             |
-| `modules` | One folder per area (`sites`, `files`, `trash`, `editor`, `transfers`, `backups`, `settings`), with its state and its components |
-| `shared`  | What any area can use: pieces of interface, formats, shortcuts. It knows nothing about the modules                               |
+| Folder    | What it is                                                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `app`     | The window: its bar, its sides and what is on screen                                                                                                   |
+| `modules` | One folder per area (`sites`, `files`, `trash`, `editor`, `transfers`, `backups`, `settings`, `updates`, `leaving`), with its state and its components |
+| `shared`  | What any area can use: pieces of interface, formats, shortcuts. It knows nothing about the modules                                                     |
 
 Each area is the only one that changes its state, and its components only show it. `structure.test.ts` checks it.
 
@@ -49,6 +52,12 @@ cargo test -p stowbay-engine -p stowbay-editor -p stowbay-queue -p stowbay-backu
 ```
 
 `pnpm check` runs everything CI does.
+
+## Releasing
+
+`pnpm release` changes the version, opens the notes to be written and creates the tag. The tag starts `release.yml`, that
+builds the installers for each system and publishes them only if all of them ended well. The notes are in
+`apps/desktop/releases`: the app shows `latest.md` after updating.
 
 The previous web version lives in the [`legacy-nextjs`](https://github.com/BradMoyetones/stowbay/tree/legacy-nextjs) tag.
 

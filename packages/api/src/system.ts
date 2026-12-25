@@ -32,6 +32,8 @@ export const system = {
     notify: (title: string, text: string, place?: Place) => invoke<void>('notify', { title, text, place }),
     /** The person clicked on a notice. The window is already on screen. */
     onOpen: (listener: (place: Place) => void) => listen<Place>('open', ({ payload }) => listener(payload)),
+    /** In the browser of the person. Only `https`. */
+    openLink: (url: string) => invoke<void>('open_link', { url }),
     /** Null if the person changes their mind. */
     pickFiles: (title: string) => open({ title, multiple: true }),
     pickFolder: (title: string, defaultPath?: string) => open({ title, directory: true, defaultPath }),

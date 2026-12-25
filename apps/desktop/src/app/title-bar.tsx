@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { api, isMac } from '@stowbay/api';
 import { cn } from 'cn';
 import { Copy, Minus, Settings, Square, X } from 'lucide-react';
-import { Tabs } from '@/modules/editor/components/tabs';
 import { SiteSwitcher } from '@/modules/sites/components/site-switcher';
 import { useSites } from '@/modules/sites/store';
 import { IconButton } from '@/shared/components/icon-button';
+import { Logo } from '@/shared/components/logo';
 import { goTo, useNavigation } from '@/shared/navigation';
+import { Tabs } from './tabs';
 
 export function TitleBar() {
     const hasSite = useSites((s) => !!s.site);
@@ -19,7 +20,7 @@ export function TitleBar() {
         >
             <Logo />
             {hasSite ? <SiteSwitcher /> : <span className="pointer-events-none font-medium">Stowbay</span>}
-            {hasSite && <Tabs />}
+            <Tabs />
             <IconButton
                 label="Ajustes"
                 aria-current={inSettings ? 'page' : undefined}
@@ -30,16 +31,6 @@ export function TitleBar() {
             </IconButton>
             {!isMac && <WindowControls />}
         </header>
-    );
-}
-
-function Logo() {
-    return (
-        <svg aria-hidden viewBox="0 0 24 24" className="pointer-events-none size-5 shrink-0 fill-primary">
-            <rect x="2" y="13" width="20" height="8" rx="2" />
-            <rect x="2" y="3" width="8" height="8" rx="2" opacity="0.6" />
-            <rect x="12" y="3" width="10" height="8" rx="2" opacity="0.85" />
-        </svg>
     );
 }
 

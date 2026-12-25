@@ -1,33 +1,55 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from 'cn';
-import { X } from 'lucide-react';
+import { Newspaper, X } from 'lucide-react';
+import { close, show } from '@/modules/editor/open';
+import { useEditor } from '@/modules/editor/store';
 import { useFiles } from '@/modules/files/store';
 import { useSites } from '@/modules/sites/store';
+import { closeNotes, useUpdates } from '@/modules/updates/store';
 import { FileIcon } from '@/shared/components/file-icon';
 import { displayName, nameOf } from '@/shared/format';
-import { showTab, useNavigation } from '@/shared/navigation';
+import { goTo, showTab, useNavigation } from '@/shared/navigation';
 import { baseName } from '@/shared/path';
 import { useShortcuts } from '@/shared/shortcuts';
-import { close, show } from '../open';
-import { useEditor, type Doc } from '../store';
 
-/** Null is the open folder, that is always the first one. */
-const go = (tab: number | null) => (tab === null ? showTab(null) : show(tab));
+/** The open folder, that is always the first one; an open file, by its id; or what is new in a version. */
+type Id = null | number | 'notes';
 
-/** The open folder and the open files of this site. */
+function go(id: Id) {
+    if (id === null) showTab(null);
+    else if (id === 'notes') goTo('notes');
+    else show(id);
+}
+
+const closeTab = (id: Id) => (id === 'notes' ? closeNotes() : id && close(id));
+
+/** The open folder and the open files of this site, and what is new after updating. */
 export function Tabs() {
-    const site = useSites((s) => s.site!);
+    const site = useSites((s) => s.site);
     const path = useFiles((s) => s.path);
-    const active = useNavigation((s) => (s.section === 'files' ? s.tab : undefined));
-    const docs = useEditor((s) => s.docs).filter((doc) => doc.site === site.id);
+    const active = useNavigation((s): Id | undefined =>
+        s.section === 'files' ? s.tab : s.section === 'notes' ? 'notes' : undefined
+    );
+    const docs = useEditor((s) => s.docs).filter((doc) => doc.site === site?.id);
+    const hasNotes = useUpdates((s) => !!s.notes);
     const row = useRef<HTMLDivElement>(null);
-    const ids = [null, ...docs.map((doc) => doc.id)];
+    const ids: Id[] = [];
+    if (site) ids.push(null, ...docs.map((doc) => doc.id));
+    if (hasNotes) ids.push('notes');
 
-    const step = (by: number) => go(ids[(ids.indexOf(useNavigation.getState().tab) + by + ids.length) % ids.length]);
-    useShortcuts({ nextTab: () => step(1), previousTab: () => step(-1), closeTab: () => active && close(active) });
+    function step(by: number) {
+        const { section, tab } = useNavigation.getState();
+        const place = ids.indexOf(section === 'notes' ? section : tab) + by + ids.length;
+        if (ids.length) go(ids[place % ids.length]);
+    }
+    useShortcuts({
+        nextTab: () => step(1),
+        previousTab: () => step(-1),
+        closeTab: () => active !== undefined && closeTab(active),
+    });
     useEffect(() => {
         row.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }, [active, docs.length]);
+    }, [active, ids.length]);
 
     function onKeyDown(event: KeyboardEvent) {
         const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
@@ -37,6 +59,7 @@ export function Tabs() {
         requestAnimationFrame(() => row.current?.querySelector<HTMLElement>('[aria-selected=true]')?.focus());
     }
 
+    if (!ids.length) return null;
     return (
         <div
             ref={row}
@@ -48,40 +71,60 @@ export function Tabs() {
             className="mr-10 ml-1.5 flex min-w-0 scroll-pl-32 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
         >
             {/* Always in sight, however many files there are. */}
-            <div role="presentation" className="sticky left-0 z-10 shrink-0 bg-sidebar">
-                <Tab
-                    active={active === null}
-                    icon={{ name: path === '/' ? 'base' : baseName(path), folder: true }}
-                    name={nameOf(path) || site.name}
-                    title={path}
-                    onSelect={() => go(null)}
-                />
-            </div>
+            {site && (
+                <div role="presentation" className="sticky left-0 z-10 shrink-0 bg-sidebar">
+                    <Tab
+                        active={active === null}
+                        icon={
+                            <FileIcon
+                                entry={{ name: path === '/' ? 'base' : baseName(path), folder: true }}
+                                className={ICON}
+                            />
+                        }
+                        name={nameOf(path) || site.name}
+                        title={path}
+                        onSelect={() => go(null)}
+                    />
+                </div>
+            )}
             {docs.map((doc) => (
                 <Tab
                     key={doc.id}
                     active={active === doc.id}
-                    icon={{ name: baseName(doc.path), folder: false }}
+                    icon={<FileIcon entry={{ name: baseName(doc.path), folder: false }} className={ICON} />}
                     name={nameOf(doc.path)}
                     title={displayName(doc.path)}
                     onSelect={() => go(doc.id)}
-                    onClose={() => close(doc.id)}
-                >
-                    <Close doc={doc} active={active === doc.id} />
-                </Tab>
+                    onClose={() => closeTab(doc.id)}
+                    dirty={doc.dirty}
+                />
             ))}
+            {hasNotes && (
+                <Tab
+                    active={active === 'notes'}
+                    icon={<Newspaper className={cn(ICON, 'text-primary')} strokeWidth={1.75} />}
+                    name="Novedades"
+                    title="Novedades de Stowbay"
+                    onSelect={() => go('notes')}
+                    onClose={() => closeTab('notes')}
+                />
+            )}
         </div>
     );
 }
 
+const ICON = 'size-[17px]';
+
 function Tab(props: {
     active: boolean;
-    icon: { name: string; folder: boolean };
+    icon: ReactNode;
     name: string;
     title: string;
     onSelect: () => void;
+    /** Without it, it is always there. */
     onClose?: () => void;
-    children?: ReactNode;
+    /** There is something to save. */
+    dirty?: boolean;
 }) {
     const { active, onSelect, onClose } = props;
     return (
@@ -103,27 +146,28 @@ function Tab(props: {
                 active ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-foreground/5'
             )}
         >
-            <FileIcon entry={props.icon} className="size-[17px]" />
+            {props.icon}
             <span className="max-w-48 truncate">{props.name}</span>
-            {props.children}
+            {onClose && <Close name={props.name} active={active} dirty={props.dirty} onClose={onClose} />}
         </div>
     );
 }
 
 /** A dot if there is something to save. The cross takes its place when the mouse comes. */
-function Close({ doc, active }: { doc: Doc; active: boolean }) {
+function Close(props: { name: string; active: boolean; dirty?: boolean; onClose: () => void }) {
+    const { name, active, dirty, onClose } = props;
     return (
         <button
             type="button"
             tabIndex={-1}
-            aria-label={`Cerrar ${nameOf(doc.path)}`}
+            aria-label={`Cerrar ${name}`}
             onClick={(event) => {
                 event.stopPropagation();
-                close(doc.id);
+                onClose();
             }}
             className="group/close -mr-1.5 -ml-[5px] grid size-[18px] place-items-center rounded-sm hover:bg-foreground/10"
         >
-            {doc.dirty && (
+            {dirty && (
                 <span
                     role="img"
                     aria-label="Cambios sin guardar"
@@ -133,7 +177,7 @@ function Close({ doc, active }: { doc: Doc; active: boolean }) {
             <X
                 className={cn(
                     'size-[13px]',
-                    doc.dirty ? 'hidden group-hover:block' : active ? 'opacity-60' : 'opacity-0 group-hover:opacity-60',
+                    dirty ? 'hidden group-hover:block' : active ? 'opacity-60' : 'opacity-0 group-hover:opacity-60',
                     'group-hover/close:opacity-100'
                 )}
             />

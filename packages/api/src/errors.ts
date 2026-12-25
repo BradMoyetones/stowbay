@@ -39,6 +39,7 @@ export interface ApiError {
         | 'dependencies'
         | 'otherBackups'
         | 'log'
+        | 'noDownloads'
         | 'unexpected';
     detail: string;
 }

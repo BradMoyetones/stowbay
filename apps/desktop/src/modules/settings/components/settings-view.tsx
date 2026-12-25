@@ -1,5 +1,6 @@
 import { useState, type ComponentType } from 'react';
-import { AppWindow, Bell, Keyboard, type LucideIcon } from 'lucide-react';
+import { AppWindow, Bell, Info, Keyboard, type LucideIcon } from 'lucide-react';
+import { About } from '@/modules/updates/components/about';
 import { NavItem } from '@/shared/components/nav-item';
 import { ViewTitle } from '@/shared/components/view-title';
 import { Background } from './background';
@@ -32,6 +33,12 @@ const PAGES: Page[] = [
         icon: Keyboard,
         text: 'Lo que puedes hacer sin soltar el teclado.',
         content: ShortcutList,
+    },
+    {
+        name: 'Acerca de',
+        icon: Info,
+        text: 'Qué versión tienes y cómo estar al día.',
+        content: About,
     },
 ];
 

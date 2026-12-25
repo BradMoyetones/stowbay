@@ -20,6 +20,7 @@ function Toaster(props: ToasterProps) {
                     fontFamily: 'inherit',
                 } as CSSProperties
             }
+            toastOptions={{ closeButtonAriaLabel: 'Cerrar' }}
             {...props}
         />
     );

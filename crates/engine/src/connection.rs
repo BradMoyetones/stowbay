@@ -6,9 +6,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use rustls::version::{TLS12, TLS13};
 use rustls::{ClientConfig, SupportedProtocolVersion};
-use suppaftp::Status;
-use suppaftp::tokio::{AsyncRustlsConnector, AsyncRustlsFtpStream};
+use suppaftp::tokio::{AsyncRustlsConnector, AsyncRustlsFtpStream, AsyncRustlsStream, TransferStream};
 use suppaftp::types::FileType;
+use suppaftp::{FtpError, FtpResult, Status};
 use tokio::io::AsyncReadExt;
 use tokio_rustls::TlsConnector;
 
@@ -44,6 +44,15 @@ impl Server {
 }
 
 /// One session with a server. It does one thing at a time.
+/// What needs another connection, for its data.
+#[derive(Clone, Copy)]
+pub(crate) enum Data<'a> {
+    List(&'a str),
+    Receive { path: &'a str, start: u64 },
+    Send(&'a str),
+    Append(&'a str),
+}
+
 pub struct Connection {
     pub(crate) ftp: AsyncRustlsFtpStream,
     /// Found out with the first recent file.
@@ -206,9 +215,35 @@ impl Connection {
         Ok(listing.entries.into_iter().find(|entry| entry.name == name))
     }
 
+    /// ProFTPD can give two sessions the same port at the same time, and then it tells one of them that it cannot (425).
+    /// Nothing has been sent yet: asking again is enough.
+    pub(crate) async fn open_data(&mut self, what: Data<'_>) -> Result<TransferStream<AsyncRustlsStream>> {
+        let mut more = 0..2;
+        loop {
+            let ask = async {
+                match what {
+                    Data::List(command) => {
+                        let ready = [Status::AboutToSend, Status::AlreadyOpen];
+                        self.ftp.custom_data_command(command, &ready).await.map(|(_, data)| data)
+                    }
+                    Data::Receive { path, start } => {
+                        self.ftp.resume_transfer(start as usize).await?;
+                        self.ftp.retr_as_stream(path).await
+                    }
+                    Data::Send(path) => self.ftp.put_with_stream(path).await,
+                    Data::Append(path) => self.ftp.append_with_stream(path).await,
+                }
+            };
+            match tokio::time::timeout(SILENCE, ask).await.map_err(|_| Error::Timeout)? {
+                Err(FtpError::UnexpectedResponse(reply))
+                    if reply.status == Status::CannotOpenDataConnection && more.next().is_some() => {}
+                answer => return Ok(answer?),
+            }
+        }
+    }
+
     async fn list_lines(&mut self, command: &str) -> Result<Vec<String>> {
-        let ready = [Status::AboutToSend, Status::AlreadyOpen];
-        let (_, mut data) = in_time(self.ftp.custom_data_command(command, &ready)).await?;
+        let mut data = self.open_data(Data::List(command)).await?;
         let mut bytes = Vec::new();
         // The limit is on the silence, not on the total: a huge folder over a slow line takes its time.
         let received = loop {
@@ -416,6 +451,6 @@ pub(crate) fn known<T>(result: Result<T>) -> Result<Option<T>> {
     }
 }
 
-pub(crate) async fn in_time<T>(command: impl Future<Output = suppaftp::FtpResult<T>>) -> Result<T> {
+pub(crate) async fn in_time<T>(command: impl Future<Output = FtpResult<T>>) -> Result<T> {
     Ok(tokio::time::timeout(SILENCE, command).await.map_err(|_| Error::Timeout)??)
 }
