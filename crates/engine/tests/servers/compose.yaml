@@ -6,6 +6,8 @@ services:
       context: .
       target: vsftpd
     command: /lab/start.sh vsftpd
+    # A time zone that is not UTC, like many hosting servers.
+    environment: { TZ: XXX5 }
     cap_add: [SYS_NICE, DAC_READ_SEARCH]
     ports:
       - 127.0.0.1:2121:2121
@@ -19,6 +21,7 @@ services:
       context: .
       target: proftpd
     command: /lab/start.sh proftpd
+    environment: { TZ: XXX5 }
     cap_add: [SYS_NICE, DAC_READ_SEARCH]
     ports:
       - 127.0.0.1:2122:2122
@@ -32,11 +35,26 @@ services:
       context: .
       target: pureftpd
     command: /lab/start.sh pureftpd
+    environment: { TZ: XXX5 }
     cap_add: [SYS_NICE, DAC_READ_SEARCH]
     ports:
       - 127.0.0.1:2123:2123
       - 127.0.0.1:30200-30299:30200-30299
     healthcheck:
       test: [CMD, bash, -c, '</dev/tcp/127.0.0.1/2123']
+      interval: 1s
+      retries: 20
+  tls13:
+    build:
+      context: .
+      target: proftpd
+    command: /lab/start.sh tls13
+    environment: { TZ: XXX5 }
+    cap_add: [SYS_NICE, DAC_READ_SEARCH]
+    ports:
+      - 127.0.0.1:2124:2124
+      - 127.0.0.1:30300-30399:30300-30399
+    healthcheck:
+      test: [CMD, bash, -c, '</dev/tcp/127.0.0.1/2124']
       interval: 1s
       retries: 20

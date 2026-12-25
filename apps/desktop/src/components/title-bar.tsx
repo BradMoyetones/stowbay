@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react';
 import { api, isMac } from '@stowbay/api';
 import { cn } from 'cn';
 import { Copy, Minus, Square, X } from 'lucide-react';
+import { useStore } from '@/store';
+import { SiteSwitcher } from './site-switcher';
 
 export function TitleBar() {
+    const hasSite = useStore((s) => !!s.site);
     return (
         <header
             data-tauri-drag-region
@@ -11,7 +14,7 @@ export function TitleBar() {
             className={cn('flex h-[46px] shrink-0 items-center gap-2.5', isMac ? 'pl-20' : 'pl-3.5')}
         >
             <Logo />
-            <span className="pointer-events-none font-medium">Stowbay</span>
+            {hasSite ? <SiteSwitcher /> : <span className="pointer-events-none font-medium">Stowbay</span>}
             {!isMac && <WindowControls />}
         </header>
     );

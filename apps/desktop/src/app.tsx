@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@stowbay/ui/empty';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@stowbay/ui/resizable';
+import { FilesView } from '@/components/files-view';
+import { SiteDialog } from '@/components/site-dialog';
 import { SECTIONS, Sidebar, type Section } from '@/components/sidebar';
 import { TitleBar } from '@/components/title-bar';
 
@@ -19,16 +21,21 @@ export function App() {
                 <ResizablePanel>
                     <div className="h-full pr-2.5 pb-2.5">
                         <main className="flex h-full overflow-hidden rounded-2xl border bg-background">
-                            <Empty>
-                                <EmptyHeader>
-                                    <EmptyTitle>{empty.title}</EmptyTitle>
-                                    <EmptyDescription>{empty.text}</EmptyDescription>
-                                </EmptyHeader>
-                            </Empty>
+                            {empty ? (
+                                <Empty>
+                                    <EmptyHeader>
+                                        <EmptyTitle>{empty.title}</EmptyTitle>
+                                        <EmptyDescription>{empty.text}</EmptyDescription>
+                                    </EmptyHeader>
+                                </Empty>
+                            ) : (
+                                <FilesView />
+                            )}
                         </main>
                     </div>
                 </ResizablePanel>
             </ResizablePanelGroup>
+            <SiteDialog />
         </div>
     );
 }
